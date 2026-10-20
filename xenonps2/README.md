@@ -26,3 +26,5 @@ Quando a automação terminar, abra **Actions → XenonPS2 XEX bootstrap**, sele
 O teste usa uma janela de mensagem do XAM como sinal de execução. Recomenda-se testar primeiro em ambiente controlado e não substituir arquivos do sistema ou do jogo.
 
 A automação reescreve os URLs SSH dos submódulos públicos para HTTPS antes da clonagem, sem usar credenciais do XDK ou chaves SSH.
+
+Para reduzir o tempo da primeira compilação, os submódulos são clonados superficialmente (`--depth 1`); o código da revisão fixada pelo repositório principal é preservado.
