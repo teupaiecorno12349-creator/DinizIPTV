@@ -13,7 +13,7 @@ permissions:
   contents: read
   actions: write
 
-# Avoid multiple expensive LLVM builds competing for the same runner pool.
+# Keep only one build active for this experimental branch.
 concurrency:
   group: xenonps2-bootstrap-v3-${{ github.ref }}
   cancel-in-progress: true
@@ -22,27 +22,18 @@ jobs:
   build-xex:
     name: Build the first Xbox 360 XEX
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 45
 
     steps:
-      - name: Configure public submodule URLs
-        run: |
-          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
-          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
-
       - name: Checkout XenonPS2 branch
         uses: actions/checkout@v4
         with:
           ref: experiment/xenonps2-xex-bootstrap
 
-      - name: Install host build dependencies
+      - name: Install host utilities
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            build-essential clang cmake ninja-build git file \
-            python3 python3-yaml zlib1g-dev libzstd-dev libxml2-dev \
-            libedit-dev libffi-dev libncurses-dev libtinfo-dev liblzma-dev \
-            bzip2 gzip gawk unzip zip
+          sudo apt-get install -y curl xz-utils file python3
 
       - name: Cancel older duplicate XenonPS2 builds
         env:
@@ -58,7 +49,7 @@ jobs:
               python3 -c 'import json, os, sys; d=json.load(sys.stdin); me=int(os.environ["GITHUB_RUN_ID"]); [print(r["id"]) for r in d.get("workflow_runs", []) if r.get("name") == "XenonPS2 XEX bootstrap" and int(r.get("id", 0)) < me]')"
             while IFS= read -r run_id; do
               [ -n "$run_id" ] || continue
-              echo "Cancelling duplicate XenonPS2 run $run_id (status=$status)"
+              echo "Cancelling older XenonPS2 run $run_id (status=$status)"
               curl --fail --silent --show-error --location --request POST \
                 -H "Accept: application/vnd.github+json" \
                 -H "Authorization: Bearer ${GH_TOKEN}" \
@@ -67,79 +58,90 @@ jobs:
             done <<< "$run_ids"
           done
 
-      - name: Fetch pinned OpenXeChain submodules
+      - name: Download and verify published OpenXeChain toolchain
         run: |
           set -euo pipefail
-          git clone --depth 1 --recurse-submodules --shallow-submodules \
-            https://github.com/OpenXeChain/buildscript.git "$RUNNER_TEMP/OpenXeChain"
-          test -f "$RUNNER_TEMP/OpenXeChain/llvm/llvm/CMakeLists.txt"
-          test -f "$RUNNER_TEMP/OpenXeChain/synthxex/CMakeLists.txt"
-          git -C "$RUNNER_TEMP/OpenXeChain/llvm" rev-parse HEAD
-          git -C "$RUNNER_TEMP/OpenXeChain/synthxex" rev-parse HEAD
+          mkdir -p xenonps2/build "$RUNNER_TEMP/openxechain"
+          TOOLCHAIN_ARCHIVE="$RUNNER_TEMP/openxechain-x360-toolchain.tar.xz"
+          TOOLCHAIN_SHA="c71a1a4586a2eb1741c632b164ad74e90532cdb7bf0851774544998b35312d37"
+          RELEASE_BASE="https://github.com/PedroMarioaBros/OpenXeChain-X360-Builder/releases/download/openxechain-x360-toolchain-v1"
 
-      - name: Build only Xbox 360 Clang and LLD
-        env:
-          PARALLEL: "2"
-        run: |
-          set -euo pipefail
-          cmake -S "$RUNNER_TEMP/OpenXeChain/llvm/llvm" \
-            -B "$RUNNER_TEMP/ox-llvm-build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=clang \
-            -DCMAKE_CXX_COMPILER=clang++ \
-            -DLLVM_ENABLE_PROJECTS='lld;clang' \
-            -DLLVM_TARGETS_TO_BUILD=PowerPC \
-            -DLLVM_DEFAULT_TARGET_TRIPLE=ppc32-xbox360 \
-            -DLLVM_INSTALL_TOOLCHAIN_ONLY=true
-          cmake --build "$RUNNER_TEMP/ox-llvm-build" \
-            --target clang lld --parallel "$PARALLEL"
-          test -x "$RUNNER_TEMP/ox-llvm-build/bin/clang"
-          test -x "$RUNNER_TEMP/ox-llvm-build/bin/lld-link"
+          curl --fail --show-error --location --retry 3 --retry-all-errors \
+            "$RELEASE_BASE/openxechain-x360-toolchain.tar.xz" \
+            --output "$TOOLCHAIN_ARCHIVE"
+          printf '%s  %s\n' "$TOOLCHAIN_SHA" "$TOOLCHAIN_ARCHIVE" | sha256sum --check -
 
-      - name: Build SynthXEX
-        run: |
-          set -euo pipefail
-          cmake -S "$RUNNER_TEMP/OpenXeChain/synthxex" \
-            -B "$RUNNER_TEMP/synthxex-build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang
-          cmake --build "$RUNNER_TEMP/synthxex-build" --parallel 2
-          test -x "$RUNNER_TEMP/synthxex-build/synthxex"
+          curl --fail --show-error --location --retry 3 --retry-all-errors \
+            "$RELEASE_BASE/BUILD_INFO.txt" \
+            --output xenonps2/build/OPENXECHAIN_BUILD_INFO.txt
+          grep -F "$TOOLCHAIN_SHA" xenonps2/build/OPENXECHAIN_BUILD_INFO.txt
 
-      - name: Compile a freestanding Xbox 360 PE
+          tar -tJf "$TOOLCHAIN_ARCHIVE" > "$RUNNER_TEMP/toolchain-files.txt"
+          for required in \
+            xenon/bin/clang \
+            xenon/bin/lld-link \
+            xenon/bin/synthxex \
+            xenon/bin/llvm-dlltool \
+            xenon/lib/xecorelib.a \
+            xenon/ppc-xbox360/lib/libc.a \
+            xenon/lib/generic/libclang_rt.builtins-powerpc.a
+          do
+            grep -Fx "$required" "$RUNNER_TEMP/toolchain-files.txt"
+          done
+
+          tar -xJf "$TOOLCHAIN_ARCHIVE" -C "$RUNNER_TEMP/openxechain"
+          PREFIX="$RUNNER_TEMP/openxechain/xenon"
+          test -x "$PREFIX/bin/clang"
+          test -x "$PREFIX/bin/lld-link"
+          test -x "$PREFIX/bin/synthxex"
+          echo "TOOLCHAIN_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+          echo "Verified published toolchain archive SHA-256: $TOOLCHAIN_SHA"
+
+      - name: Compile freestanding Xbox 360 PE
         run: |
           set -euo pipefail
-          mkdir -p xenonps2/build
-          "$RUNNER_TEMP/ox-llvm-build/bin/clang" \
+          "$TOOLCHAIN_PREFIX/bin/clang" \
             -target ppc32-xbox360 -ffreestanding -fno-builtin -nostdlib \
             -c xenonps2/src/bootstrap.c -o xenonps2/build/bootstrap.obj
           file xenonps2/build/bootstrap.obj
-          "$RUNNER_TEMP/ox-llvm-build/bin/lld-link" \
+
+          "$TOOLCHAIN_PREFIX/bin/lld-link" \
             /machine:ppc /entry:main /subsystem:xbox /nodefaultlib \
             /out:xenonps2/build/XenonPS2-Test.exe \
             xenonps2/build/bootstrap.obj
           test -s xenonps2/build/XenonPS2-Test.exe
           file xenonps2/build/XenonPS2-Test.exe
-          # Normalize the DOS e_cblp field in the PE stub to the common 0x90 value.
+
           python3 - <<'PY'
           from pathlib import Path
           p = Path("xenonps2/build/XenonPS2-Test.exe")
           data = bytearray(p.read_bytes())
           if data[:2] != b"MZ":
               raise SystemExit("PE DOS signature missing")
-          old = data[2:4].hex()
           data[2:4] = bytes([0x90, 0x00])
           p.write_bytes(data)
-          print(f"Normalized DOS e_cblp: {old} -> {data[2:4].hex()}")
+
+          pe_offset = int.from_bytes(data[0x3c:0x40], "little")
+          if data[pe_offset:pe_offset + 4] != b"PE\x00\x00":
+              raise SystemExit("PE signature missing")
+          machine = int.from_bytes(data[pe_offset + 4:pe_offset + 6], "little")
+          optional_offset = pe_offset + 24
+          magic = int.from_bytes(data[optional_offset:optional_offset + 2], "little")
+          subsystem = int.from_bytes(data[optional_offset + 68:optional_offset + 70], "little")
+          print(f"PE machine=0x{machine:04X}, optional_magic=0x{magic:04X}, subsystem=0x{subsystem:04X}")
+          if machine != 0x01F2 or magic != 0x010B or subsystem != 0x000E:
+              raise SystemExit("Unexpected PE machine, optional header, or subsystem")
           PY
 
       - name: Package and verify XEX2
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/synthxex-build/synthxex" \
+          "$TOOLCHAIN_PREFIX/bin/synthxex" \
             -i xenonps2/build/XenonPS2-Test.exe \
             -o xenonps2/build/XenonPS2-Test.xex \
             -t title
           test -s xenonps2/build/XenonPS2-Test.xex
+
           MAGIC="$(dd if=xenonps2/build/XenonPS2-Test.xex bs=1 count=4 status=none)"
           test "$MAGIC" = "XEX2"
           {
@@ -158,6 +160,7 @@ jobs:
             xenonps2/build/XenonPS2-Test.xex
             xenonps2/build/XenonPS2-Test.exe
             xenonps2/build/VERIFICATION.txt
+            xenonps2/build/OPENXECHAIN_BUILD_INFO.txt
           if-no-files-found: error
           retention-days: 14
 
@@ -168,7 +171,6 @@ jobs:
           name: XenonPS2-build-logs
           path: |
             xenonps2/build
-            ${{ runner.temp }}/ox-llvm-build/CMakeCache.txt
-            ${{ runner.temp }}/synthxex-build/CMakeCache.txt
+            ${{ runner.temp }}/toolchain-files.txt
           if-no-files-found: warn
           retention-days: 14
