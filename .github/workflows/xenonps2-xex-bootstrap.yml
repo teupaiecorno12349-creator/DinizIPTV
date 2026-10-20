@@ -1,0 +1,116 @@
+name: XenonPS2 XEX bootstrap
+
+on:
+  push:
+    branches:
+      - experiment/xenonps2-xex-bootstrap
+    paths:
+      - "xenonps2/**"
+      - ".github/workflows/xenonps2-xex-bootstrap.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-xex:
+    name: Build the first Xbox 360 XEX
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+
+    steps:
+      - name: Configure public submodule URLs
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+
+      - name: Checkout XenonPS2 branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/xenonps2-xex-bootstrap
+
+      - name: Install host build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential clang cmake ninja-build git \
+            python3 python3-yaml zlib1g-dev libzstd-dev libxml2-dev \
+            libedit-dev libffi-dev libncurses-dev libtinfo-dev liblzma-dev \
+            bzip2 gzip gawk unzip zip
+
+      - name: Fetch OpenXeChain source and submodules
+        run: |
+          git clone --recurse-submodules https://github.com/OpenXeChain/buildscript.git "$RUNNER_TEMP/OpenXeChain"
+          test -f "$RUNNER_TEMP/OpenXeChain/build-toolchain.sh"
+          test -f "$RUNNER_TEMP/OpenXeChain/synthxex/src/main.c"
+
+      - name: Build the open Xbox 360 toolchain
+        env:
+          PREFIX: ${{ runner.temp }}/openxechain
+          PARALLEL: "2"
+        run: |
+          cd "$RUNNER_TEMP/OpenXeChain"
+          bash ./build-toolchain.sh
+          test -x "$PREFIX/bin/clang"
+          test -x "$PREFIX/bin/synthxex"
+          test -f "$PREFIX/lib/xecorelib.a"
+          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+
+      - name: Compile and link the XAM test application
+        env:
+          TOOLCHAIN_PREFIX: ${{ runner.temp }}/openxechain
+        run: |
+          set -euxo pipefail
+          mkdir -p xenonps2/build
+          "$TOOLCHAIN_PREFIX/bin/clang" \
+            --target=ppc32-xbox360 \
+            -nostdlib -O2 -fshort-wchar \
+            -Wl,/machine:ppc \
+            -Wl,/subsystem:xbox \
+            -Wl,/entry:main \
+            -Wl,/nodefaultlib \
+            -Wl,/out:"$GITHUB_WORKSPACE/xenonps2/build/XenonPS2-Test.exe" \
+            "$GITHUB_WORKSPACE/xenonps2/src/main.c" \
+            "$TOOLCHAIN_PREFIX/lib/xecorelib.a"
+          test -s xenonps2/build/XenonPS2-Test.exe
+
+      - name: Package executable as XEX2
+        env:
+          TOOLCHAIN_PREFIX: ${{ runner.temp }}/openxechain
+        run: |
+          set -euxo pipefail
+          "$TOOLCHAIN_PREFIX/bin/synthxex" \
+            --skip-machine-check \
+            --input xenonps2/build/XenonPS2-Test.exe \
+            --output xenonps2/build/XenonPS2-Test.xex \
+            --type title
+          test -s xenonps2/build/XenonPS2-Test.xex
+          MAGIC="$(dd if=xenonps2/build/XenonPS2-Test.xex bs=1 count=4 status=none)"
+          test "$MAGIC" = "XEX2"
+          {
+            echo "XEX2 magic: $MAGIC"
+            echo "Size: $(stat -c%s xenonps2/build/XenonPS2-Test.xex) bytes"
+            sha256sum xenonps2/build/XenonPS2-Test.xex
+          } | tee xenonps2/build/VERIFICATION.txt
+
+      - name: Upload the XEX test artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XenonPS2-XEX
+          path: |
+            xenonps2/build/XenonPS2-Test.xex
+            xenonps2/build/VERIFICATION.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload build logs if the build fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: XenonPS2-build-logs
+          path: |
+            xenonps2/build
+            ${{ runner.temp }}/OpenXeChain/build.log
+          if-no-files-found: warn
+          retention-days: 14
