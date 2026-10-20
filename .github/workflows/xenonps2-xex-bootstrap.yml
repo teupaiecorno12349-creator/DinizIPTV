@@ -41,7 +41,7 @@ jobs:
 
       - name: Fetch OpenXeChain source and submodules
         run: |
-          git clone --recurse-submodules https://github.com/OpenXeChain/buildscript.git "$RUNNER_TEMP/OpenXeChain"
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/OpenXeChain/buildscript.git "$RUNNER_TEMP/OpenXeChain"
           test -f "$RUNNER_TEMP/OpenXeChain/build-toolchain.sh"
           test -f "$RUNNER_TEMP/OpenXeChain/synthxex/src/main.c"
 
