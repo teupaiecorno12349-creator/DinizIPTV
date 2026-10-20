@@ -127,7 +127,7 @@ jobs:
           if data[:2] != b"MZ":
               raise SystemExit("PE DOS signature missing")
           old = data[2:4].hex()
-          data[2:4] = b"\\x90\\x00"
+          data[2:4] = bytes([0x90, 0x00])
           p.write_bytes(data)
           print(f"Normalized DOS e_cblp: {old} -> {data[2:4].hex()}")
           PY
