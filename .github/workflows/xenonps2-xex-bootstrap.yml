@@ -21,8 +21,9 @@ jobs:
     steps:
       - name: Configure public submodule URLs
         run: |
-          git config --global url."https://github.com/".insteadOf "git@github.com:"
-          git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global --add url."https://github.com/".insteadOf "git@github.com:"
+          git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
+          git config --global --get-all url."https://github.com/".insteadOf
 
       - name: Checkout XenonPS2 branch
         uses: actions/checkout@v4
