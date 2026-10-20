@@ -13,7 +13,7 @@ permissions:
   contents: read
   actions: write
 
-# Ensure a single expensive toolchain build runs at a time.
+# Avoid multiple expensive LLVM builds competing for the same runner pool.
 concurrency:
   group: xenonps2-xex-bootstrap-${{ github.ref }}
   cancel-in-progress: true
@@ -22,14 +22,13 @@ jobs:
   build-xex:
     name: Build the first Xbox 360 XEX
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 180
 
     steps:
       - name: Configure public submodule URLs
         run: |
           git config --global --add url."https://github.com/".insteadOf "git@github.com:"
           git config --global --add url."https://github.com/".insteadOf "ssh://git@github.com/"
-          git config --global --get-all url."https://github.com/".insteadOf
 
       - name: Checkout XenonPS2 branch
         uses: actions/checkout@v4
@@ -40,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential clang cmake ninja-build git \
+            build-essential clang cmake ninja-build git file \
             python3 python3-yaml zlib1g-dev libzstd-dev libxml2-dev \
             libedit-dev libffi-dev libncurses-dev libtinfo-dev liblzma-dev \
             bzip2 gzip gawk unzip zip
@@ -68,79 +67,108 @@ jobs:
             done <<< "$run_ids"
           done
 
-      - name: Fetch OpenXeChain source and submodules
+      - name: Fetch pinned OpenXeChain submodules
         run: |
-          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/OpenXeChain/buildscript.git "$RUNNER_TEMP/OpenXeChain"
-          test -f "$RUNNER_TEMP/OpenXeChain/build-toolchain.sh"
-          test -f "$RUNNER_TEMP/OpenXeChain/synthxex/src/main.c"
+          set -euo pipefail
+          git clone --depth 1 --recurse-submodules --shallow-submodules \
+            https://github.com/OpenXeChain/buildscript.git "$RUNNER_TEMP/OpenXeChain"
+          test -f "$RUNNER_TEMP/OpenXeChain/llvm/llvm/CMakeLists.txt"
+          test -f "$RUNNER_TEMP/OpenXeChain/synthxex/CMakeLists.txt"
+          git -C "$RUNNER_TEMP/OpenXeChain/llvm" rev-parse HEAD
+          git -C "$RUNNER_TEMP/OpenXeChain/synthxex" rev-parse HEAD
 
-      - name: Build the open Xbox 360 toolchain
+      - name: Build only Xbox 360 Clang and LLD
         env:
-          PREFIX: ${{ runner.temp }}/openxechain
           PARALLEL: "2"
         run: |
-          cd "$RUNNER_TEMP/OpenXeChain"
-          bash ./build-toolchain.sh
-          test -x "$PREFIX/bin/clang"
-          test -x "$PREFIX/bin/synthxex"
-          test -f "$PREFIX/lib/xecorelib.a"
-          echo "$PREFIX/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          cmake -S "$RUNNER_TEMP/OpenXeChain/llvm/llvm" \
+            -B "$RUNNER_TEMP/ox-llvm-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang \
+            -DCMAKE_CXX_COMPILER=clang++ \
+            -DLLVM_ENABLE_PROJECTS='lld;clang' \
+            -DLLVM_TARGETS_TO_BUILD=PowerPC \
+            -DLLVM_DEFAULT_TARGET_TRIPLE=ppc32-xbox360 \
+            -DLLVM_INSTALL_TOOLCHAIN_ONLY=true
+          cmake --build "$RUNNER_TEMP/ox-llvm-build" \
+            --target clang lld --parallel "$PARALLEL"
+          test -x "$RUNNER_TEMP/ox-llvm-build/bin/clang"
+          test -x "$RUNNER_TEMP/ox-llvm-build/bin/lld-link"
 
-      - name: Compile and link the XAM test application
-        env:
-          TOOLCHAIN_PREFIX: ${{ runner.temp }}/openxechain
+      - name: Build SynthXEX
         run: |
-          set -euxo pipefail
+          set -euo pipefail
+          cmake -S "$RUNNER_TEMP/OpenXeChain/synthxex" \
+            -B "$RUNNER_TEMP/synthxex-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang
+          cmake --build "$RUNNER_TEMP/synthxex-build" --parallel 2
+          test -x "$RUNNER_TEMP/synthxex-build/synthxex"
+
+      - name: Compile a freestanding Xbox 360 PE
+        run: |
+          set -euo pipefail
           mkdir -p xenonps2/build
-          "$TOOLCHAIN_PREFIX/bin/clang" \
-            --target=ppc32-xbox360 \
-            -nostdlib -O2 -fshort-wchar \
-            -Wl,/machine:ppc \
-            -Wl,/subsystem:xbox \
-            -Wl,/entry:main \
-            -Wl,/nodefaultlib \
-            -Wl,/out:"$GITHUB_WORKSPACE/xenonps2/build/XenonPS2-Test.exe" \
-            "$GITHUB_WORKSPACE/xenonps2/src/main.c" \
-            "$TOOLCHAIN_PREFIX/lib/xecorelib.a"
+          "$RUNNER_TEMP/ox-llvm-build/bin/clang" \
+            -target ppc32-xbox360 -ffreestanding -fno-builtin -nostdlib \
+            -c xenonps2/src/bootstrap.c -o xenonps2/build/bootstrap.obj
+          file xenonps2/build/bootstrap.obj
+          "$RUNNER_TEMP/ox-llvm-build/bin/lld-link" \
+            /machine:ppc /entry:main /subsystem:xbox /nodefaultlib \
+            /out:xenonps2/build/XenonPS2-Test.exe \
+            xenonps2/build/bootstrap.obj
           test -s xenonps2/build/XenonPS2-Test.exe
+          file xenonps2/build/XenonPS2-Test.exe
+          # Normalize the DOS e_cblp field in the PE stub to the common 0x90 value.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("xenonps2/build/XenonPS2-Test.exe")
+          data = bytearray(p.read_bytes())
+          if data[:2] != b"MZ":
+              raise SystemExit("PE DOS signature missing")
+          old = data[2:4].hex()
+          data[2:4] = b"\\x90\\x00"
+          p.write_bytes(data)
+          print(f"Normalized DOS e_cblp: {old} -> {data[2:4].hex()}")
+          PY
 
-      - name: Package executable as XEX2
-        env:
-          TOOLCHAIN_PREFIX: ${{ runner.temp }}/openxechain
+      - name: Package and verify XEX2
         run: |
-          set -euxo pipefail
-          "$TOOLCHAIN_PREFIX/bin/synthxex" \
-            --skip-machine-check \
-            --input xenonps2/build/XenonPS2-Test.exe \
-            --output xenonps2/build/XenonPS2-Test.xex \
-            --type title
+          set -euo pipefail
+          "$RUNNER_TEMP/synthxex-build/synthxex" \
+            -i xenonps2/build/XenonPS2-Test.exe \
+            -o xenonps2/build/XenonPS2-Test.xex \
+            -t title
           test -s xenonps2/build/XenonPS2-Test.xex
           MAGIC="$(dd if=xenonps2/build/XenonPS2-Test.xex bs=1 count=4 status=none)"
           test "$MAGIC" = "XEX2"
           {
-            echo "XEX2 magic: $MAGIC"
-            echo "Size: $(stat -c%s xenonps2/build/XenonPS2-Test.xex) bytes"
-            sha256sum xenonps2/build/XenonPS2-Test.xex
+            echo "XEX magic: $MAGIC"
+            echo "PE size: $(stat -c%s xenonps2/build/XenonPS2-Test.exe) bytes"
+            echo "XEX size: $(stat -c%s xenonps2/build/XenonPS2-Test.xex) bytes"
+            sha256sum xenonps2/build/XenonPS2-Test.exe xenonps2/build/XenonPS2-Test.xex
           } | tee xenonps2/build/VERIFICATION.txt
 
-      - name: Upload the XEX test artifact
+      - name: Upload XEX artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: XenonPS2-XEX
           path: |
             xenonps2/build/XenonPS2-Test.xex
+            xenonps2/build/XenonPS2-Test.exe
             xenonps2/build/VERIFICATION.txt
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload build logs if the build fails
+      - name: Upload diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: XenonPS2-build-logs
           path: |
             xenonps2/build
-            ${{ runner.temp }}/OpenXeChain/build.log
+            ${{ runner.temp }}/ox-llvm-build/CMakeCache.txt
+            ${{ runner.temp }}/synthxex-build/CMakeCache.txt
           if-no-files-found: warn
           retention-days: 14
