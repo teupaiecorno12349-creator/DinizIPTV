@@ -1,11 +1,18 @@
 /*
- * XenonPS2 bootstrap smoke test.
+ * Minimal freestanding Xbox 360 entry-point smoke test.
  *
- * It intentionally has no imports and no C runtime dependency. This first
- * pass validates the PowerPC target, Xbox PE subsystem, and XEX2 packaging.
- * It does not yet implement PS2 emulation or display UI.
+ * This is only to validate native PPC code generation, PE/XEX packaging,
+ * and title entry. It is not a PS2 emulator and intentionally uses no imports.
  */
-int main(void)
+#include <stdint.h>
+
+volatile uint32_t xenonps2_smoke_value = 0x58455832u;
+
+__attribute__((noreturn)) void _start(void)
 {
-    return 0;
+    xenonps2_smoke_value ^= 0x360u;
+    for (;;) {
+        xenonps2_smoke_value++;
+        __asm__ volatile ("" ::: "memory");
+    }
 }
