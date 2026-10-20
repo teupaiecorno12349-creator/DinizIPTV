@@ -11,6 +11,12 @@ on:
 
 permissions:
   contents: read
+  actions: write
+
+# Ensure a single expensive toolchain build runs at a time.
+concurrency:
+  group: xenonps2-xex-bootstrap-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-xex:
@@ -38,6 +44,22 @@ jobs:
             python3 python3-yaml zlib1g-dev libzstd-dev libxml2-dev \
             libedit-dev libffi-dev libncurses-dev libtinfo-dev liblzma-dev \
             bzip2 gzip gawk unzip zip
+
+      - name: Cancel older duplicate XenonPS2 builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for status in in_progress queued; do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${status}&per_page=100" \\
+              --jq '.workflow_runs[] | select(.name == "XenonPS2 XEX bootstrap") | .id' |
+            while read -r run_id; do
+              [ -n "$run_id" ] || continue
+              [ "$run_id" = "$GITHUB_RUN_ID" ] && continue
+              echo "Cancelling duplicate XenonPS2 run $run_id (status=$status)"
+              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel" || true
+            done
+          done
 
       - name: Fetch OpenXeChain source and submodules
         run: |
