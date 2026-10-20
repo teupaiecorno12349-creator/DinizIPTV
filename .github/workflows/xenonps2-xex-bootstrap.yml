@@ -15,7 +15,7 @@ permissions:
 
 # Keep only one build active for this experimental branch.
 concurrency:
-  group: xenonps2-bootstrap-v3-${{ github.ref }}
+  group: xenonps2-bootstrap-prebuilt-v4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
