@@ -51,14 +51,21 @@ jobs:
         run: |
           set -euo pipefail
           for status in in_progress queued; do
-            gh api "repos/${GITHUB_REPOSITORY}/actions/runs?status=${status}&per_page=100" \\
-              --jq '.workflow_runs[] | select(.name == "XenonPS2 XEX bootstrap") | .id' |
-            while read -r run_id; do
+            run_ids="$(curl --fail --silent --show-error --location \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?status=${status}&per_page=100" |
+              python3 -c 'import json, os, sys; d=json.load(sys.stdin); me=int(os.environ["GITHUB_RUN_ID"]); [print(r["id"]) for r in d.get("workflow_runs", []) if r.get("name") == "XenonPS2 XEX bootstrap" and r.get("id") != me]')"
+            while IFS= read -r run_id; do
               [ -n "$run_id" ] || continue
-              [ "$run_id" = "$GITHUB_RUN_ID" ] && continue
               echo "Cancelling duplicate XenonPS2 run $run_id (status=$status)"
-              gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel" || true
-            done
+              curl --fail --silent --show-error --location --request POST \
+                -H "Accept: application/vnd.github+json" \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "X-GitHub-Api-Version: 2022-11-28" \
+                "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel" || true
+            done <<< "$run_ids"
           done
 
       - name: Fetch OpenXeChain source and submodules
