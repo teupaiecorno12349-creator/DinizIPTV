@@ -15,7 +15,7 @@ permissions:
 
 # Avoid multiple expensive LLVM builds competing for the same runner pool.
 concurrency:
-  group: xenonps2-xex-bootstrap-${{ github.ref }}
+  group: xenonps2-fast-bootstrap-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
