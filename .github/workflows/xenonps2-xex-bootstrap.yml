@@ -101,28 +101,30 @@ jobs:
         run: |
           set -euo pipefail
           "$TOOLCHAIN_PREFIX/bin/clang" \
-            -target ppc32-xbox360 -ffreestanding -fno-builtin -nostdlib \
-            -c xenonps2/src/bootstrap.c -o xenonps2/build/bootstrap.obj
-          file xenonps2/build/bootstrap.obj
+            --target=ppc32-xbox360 -c xenonps2/src/bootstrap.c \
+            -o xenonps2/build/bootstrap.o -O2 -ffreestanding -fno-builtin
+          file xenonps2/build/bootstrap.o
 
+          # Match the link recipe from the successful OpenXeChain toolchain smoke build.
           "$TOOLCHAIN_PREFIX/bin/lld-link" \
-            /machine:ppc /entry:main /subsystem:xbox /nodefaultlib \
-            /out:xenonps2/build/XenonPS2-Test.exe \
-            xenonps2/build/bootstrap.obj
+            /SUBSYSTEM:xbox360 \
+            /FIXED \
+            /BASE:0x82000000 \
+            /ALIGN:0x10000 \
+            /ENTRY:_start \
+            /OUT:xenonps2/build/XenonPS2-Test.exe \
+            xenonps2/build/bootstrap.o
           test -s xenonps2/build/XenonPS2-Test.exe
           file xenonps2/build/XenonPS2-Test.exe
 
           python3 - <<'PY'
           from pathlib import Path
           p = Path("xenonps2/build/XenonPS2-Test.exe")
-          data = bytearray(p.read_bytes())
+          data = p.read_bytes()
           if data[:2] != b"MZ":
               raise SystemExit("PE DOS signature missing")
-          data[2:4] = bytes([0x90, 0x00])
-          p.write_bytes(data)
-
           pe_offset = int.from_bytes(data[0x3c:0x40], "little")
-          if data[pe_offset:pe_offset + 4] != b"PE\x00\x00":
+          if data[pe_offset:pe_offset + 4] != bytes([0x50, 0x45, 0, 0]):
               raise SystemExit("PE signature missing")
           machine = int.from_bytes(data[pe_offset + 4:pe_offset + 6], "little")
           optional_offset = pe_offset + 24
@@ -138,8 +140,7 @@ jobs:
           set -euo pipefail
           "$TOOLCHAIN_PREFIX/bin/synthxex" \
             -i xenonps2/build/XenonPS2-Test.exe \
-            -o xenonps2/build/XenonPS2-Test.xex \
-            -t title
+            -o xenonps2/build/XenonPS2-Test.xex
           test -s xenonps2/build/XenonPS2-Test.xex
 
           MAGIC="$(dd if=xenonps2/build/XenonPS2-Test.xex bs=1 count=4 status=none)"
