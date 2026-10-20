@@ -24,3 +24,5 @@ A toolchain é compilada durante a execução. Ela não distribui ferramentas ou
 Quando a automação terminar, abra **Actions → XenonPS2 XEX bootstrap**, selecione a execução e baixe o artefato **XenonPS2-XEX**. Se a compilação falhar, consulte **XenonPS2-build-logs** para ver o erro original.
 
 O teste usa uma janela de mensagem do XAM como sinal de execução. Recomenda-se testar primeiro em ambiente controlado e não substituir arquivos do sistema ou do jogo.
+
+A automação reescreve os URLs SSH dos submódulos públicos para HTTPS antes da clonagem, sem usar credenciais do XDK ou chaves SSH.
