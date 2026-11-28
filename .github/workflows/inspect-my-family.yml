@@ -48,41 +48,62 @@ jobs:
           test -s "My Family.apk"
           mkdir -p analysis
           sha256sum "My Family.apk" | tee analysis/apk-sha256.txt
+          unzip -t "My Family.apk" > analysis/zip-integrity.txt
           unzip -l "My Family.apk" > analysis/apk-contents.txt
           apktool d --force --output analysis/apktool "My Family.apk"
-          jadx --deobf --show-bad-code --output-dir analysis/jadx "My Family.apk"
 
-      - name: Build expiration and activation index
+          # JADX can return exit code 1 after producing usable output when a
+          # small number of classes cannot be decompiled. Preserve that output
+          # and record the status instead of aborting the complete workflow.
+          set +e
+          jadx --deobf --show-bad-code --output-dir analysis/jadx "My Family.apk" > analysis/jadx.log 2>&1
+          jadx_status=$?
+          set -e
+          printf '%s\n' "$jadx_status" > analysis/jadx-exit-code.txt
+          if [ "$jadx_status" -ne 0 ]; then
+            echo "::warning::JADX returned $jadx_status; partial decompilation output will be retained."
+          fi
+
+          test -d analysis/apktool
+          mkdir -p analysis/jadx
+
+      - name: Build APK inspection index
         shell: bash
         run: |
           set -euo pipefail
           {
-            echo "APK identity"
-            echo "============"
-            grep -E '^(package:|application-label:|launchable-activity:)' analysis/apktool/apktool.yml 2>/dev/null || true
+            echo "APK SHA-256"
+            cat analysis/apk-sha256.txt
             echo
-            echo "Potential validity / activation references"
-            echo "============================================"
-            grep -RniE --include='*.java' --include='*.xml' --include='*.smali' --include='*.json' --include='*.txt' \
-              'trial|expire|expiration|expired|activation|activate|license|licence|subscription|validity|valid_until|end_date|days left|dias|venc|ativac|licen[cç]a|assinatura' \
-              analysis/jadx/sources analysis/apktool 2>/dev/null | head -n 3000 || true
+            echo "ZIP integrity"
+            cat analysis/zip-integrity.txt
+            echo
+            echo "JADX exit code"
+            cat analysis/jadx-exit-code.txt
+            echo
+            echo "APK manifest summary"
+            grep -E '^(package:|sdkInfo:|versionInfo:|usesPermissions:)' analysis/apktool/apktool.yml 2>/dev/null || true
+            echo
+            echo "Manifest components and permissions"
+            grep -nE '<(uses-permission|uses-feature|activity|service|receiver|provider)' analysis/apktool/AndroidManifest.xml 2>/dev/null | head -n 500 || true
+            echo
+            echo "DEX files"
+            grep -E 'classes([0-9]+)?\.dex' analysis/apk-contents.txt || true
             echo
             echo "Native libraries"
-            echo "================"
             find analysis/apktool/lib -type f -print 2>/dev/null || true
             echo
-            echo "APK assets"
-            echo "=========="
+            echo "Assets"
             find analysis/apktool/assets -type f -print 2>/dev/null || true
-          } > analysis/expiration-index.txt
-          sed -n '1,260p' analysis/expiration-index.txt
+          } > analysis/inspection-index.txt
+          sed -n '1,300p' analysis/inspection-index.txt
 
-      - name: Package reverse-engineering output
+      - name: Package inspection output
         shell: bash
         run: |
           set -euo pipefail
           cd analysis
-          zip -qr ../My-Family-analysis.zip expiration-index.txt apk-sha256.txt apk-contents.txt jadx apktool
+          zip -qr ../My-Family-analysis.zip             inspection-index.txt apk-sha256.txt zip-integrity.txt             apk-contents.txt jadx-exit-code.txt jadx.log jadx apktool
 
       - name: Upload analysis artifact
         uses: actions/upload-artifact@v4
@@ -90,7 +111,8 @@ jobs:
           name: My-Family-APK-analysis
           path: |
             My-Family-analysis.zip
-            analysis/expiration-index.txt
+            analysis/inspection-index.txt
             analysis/apk-sha256.txt
+            analysis/jadx-exit-code.txt
           if-no-files-found: error
           retention-days: 7
