@@ -275,6 +275,26 @@ public final class XtreamLoginActivity extends Activity {
         edit.putBoolean("is_m3u", false);
         edit.putString("device_type", isTv ? "tv" : "mobile");
         edit.apply();
+        ensureLanguagePreferences();
+    }
+
+    private void ensureLanguagePreferences() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        String languageModel = prefs.getString("language_model", "");
+        String languageCode = prefs.getString("language_code", "");
+        if (languageModel != null && !languageModel.isEmpty()
+                && languageCode != null && !languageCode.isEmpty()) {
+            return;
+        }
+        try (InputStream input = getAssets().open("languages.json")) {
+            String json = readAll(input);
+            prefs.edit()
+                    .putString("language_model", json)
+                    .putString("language_code", "pt")
+                    .apply();
+        } catch (Exception ignored) {
+            // O app ainda pode usar os textos padrão se o arquivo de idiomas não estiver disponível.
+        }
     }
 
     private void setConnecting(boolean connecting) {
