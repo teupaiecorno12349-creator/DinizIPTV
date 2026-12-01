@@ -77,14 +77,30 @@ jobs:
           )
           unzip -l work/LKPlay-Xtream-unsigned.apk | grep -E 'classes5\.dex|AndroidManifest.xml'
 
-      - name: Align and sign APK
+      - name: Locate Android build tools
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           BUILD_TOOLS="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          test -d "$BUILD_TOOLS"
+          test -x "$BUILD_TOOLS/zipalign"
+          test -x "$BUILD_TOOLS/apksigner"
+          echo "BUILD_TOOLS=$BUILD_TOOLS" >> "$GITHUB_ENV"
           mkdir -p output
-          "$BUILD_TOOLS/zipalign" -f -p 4 work/LKPlay-Xtream-unsigned.apk work/LKPlay-Xtream-aligned.apk
+          ls -l "$BUILD_TOOLS/zipalign" "$BUILD_TOOLS/apksigner"
+
+      - name: Align APK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          "$BUILD_TOOLS/zipalign" -f 4 work/LKPlay-Xtream-unsigned.apk work/LKPlay-Xtream-aligned.apk
+          test -s work/LKPlay-Xtream-aligned.apk
+
+      - name: Generate signing key
+        shell: bash
+        run: |
+          set -euxo pipefail
           keytool -genkeypair -noprompt \
             -keystore work/lkplay-build.jks \
             -storepass "lkplay-build-only" \
@@ -92,6 +108,12 @@ jobs:
             -alias lkplay \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=LKPlay, OU=Android, O=LKPlay, L=BR, C=BR"
+          test -s work/lkplay-build.jks
+
+      - name: Sign APK
+        shell: bash
+        run: |
+          set -euxo pipefail
           "$BUILD_TOOLS/apksigner" sign \
             --ks work/lkplay-build.jks \
             --ks-key-alias lkplay \
@@ -99,9 +121,26 @@ jobs:
             --key-pass pass:lkplay-build-only \
             --out output/LKPlay-Xtream.apk \
             work/LKPlay-Xtream-aligned.apk
+          test -s output/LKPlay-Xtream.apk
+
+      - name: Verify signed APK
+        shell: bash
+        run: |
+          set -euxo pipefail
           "$BUILD_TOOLS/apksigner" verify --verbose output/LKPlay-Xtream.apk
           sha256sum output/LKPlay-Xtream.apk | tee output/SHA256.txt
-          cp work/LKPLAY-XTREAM-PATCH.txt output/
+          cp work/decoded/LKPLAY-XTREAM-PATCH.txt output/
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LKPlay-build-diagnostics
+          path: |
+            work/**
+            output/**
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Upload modified LKPlay APK
         uses: actions/upload-artifact@v4
