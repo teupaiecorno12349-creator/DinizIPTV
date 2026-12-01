@@ -76,9 +76,14 @@ public final class XtreamLoginActivity extends Activity {
 
         passwordField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         originalButtonText = String.valueOf(connectButton.getText());
-        prefill();
+        boolean hasSavedLogin = prefill();
         connectButton.setOnClickListener(v -> submitLogin());
-        listField.requestFocus();
+        if (hasSavedLogin) {
+            // Revalida o acesso e entra direto, sem pedir os dados novamente.
+            connectButton.post(this::submitLogin);
+        } else {
+            listField.requestFocus();
+        }
     }
 
     private int id(String name) {
@@ -90,12 +95,17 @@ public final class XtreamLoginActivity extends Activity {
         return view instanceof EditText ? (EditText) view : null;
     }
 
-    private void prefill() {
+    private boolean prefill() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         listField.setText(prefs.getString("xtream_list_name", ""));
         serverField.setText(prefs.getString("server_url", prefs.getString("xtream_server", "")));
         userField.setText(prefs.getString("user_name", ""));
         passwordField.setText(prefs.getString("password", ""));
+
+        return !listField.getText().toString().trim().isEmpty()
+                && !userField.getText().toString().trim().isEmpty()
+                && !passwordField.getText().toString().isEmpty()
+                && !serverField.getText().toString().trim().isEmpty();
     }
 
     private void submitLogin() {
@@ -149,7 +159,7 @@ public final class XtreamLoginActivity extends Activity {
                 }
 
                 String expiry = expiryDate(userInfo.opt("exp_date"));
-                savePlaylist(listName, base, apiUrl, expiry);
+                savePlaylist(listName, username, password, base, apiUrl, expiry);
 
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
@@ -249,7 +259,8 @@ public final class XtreamLoginActivity extends Activity {
         }
     }
 
-    private void savePlaylist(String listName, String base, String apiUrl, String expiry)
+    private void savePlaylist(String listName, String username, String password,
+                              String base, String apiUrl, String expiry)
             throws JSONException {
         JSONObject row = new JSONObject();
         row.put("id", UUID.randomUUID().toString());
@@ -270,7 +281,12 @@ public final class XtreamLoginActivity extends Activity {
         boolean isTv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
         SharedPreferences.Editor edit = getSharedPreferences(PREFS, MODE_PRIVATE).edit();
         edit.putString("APP_INFO_MODEL", appInfo.toString());
+        // Guarda os quatro campos para preencher e autenticar automaticamente
+        // na próxima abertura do LKPlay.
         edit.putString("xtream_list_name", listName);
+        edit.putString("user_name", username);
+        edit.putString("password", password);
+        edit.putString("server_url", base);
         edit.putString("xtream_server", base);
         edit.putBoolean("is_m3u", false);
         edit.putString("device_type", isTv ? "tv" : "mobile");
