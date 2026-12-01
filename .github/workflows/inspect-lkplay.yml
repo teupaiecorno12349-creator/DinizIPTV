@@ -1,0 +1,103 @@
+name: Inspect LKPlay APK
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - "lkplay.apk"
+      - ".github/workflows/inspect-lkplay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install APK inspection tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y unzip wget
+          wget -q https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.10.0.jar -O /tmp/apktool.jar
+          printf '#!/usr/bin/env bash\nexec java -jar /tmp/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+          wget -q https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -O /tmp/jadx.zip
+          sudo mkdir -p /opt/jadx
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
+          sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
+          apktool --version
+          jadx --version
+
+      - name: Decode and decompile LKPlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "lkplay.apk"
+          mkdir -p analysis
+          sha256sum lkplay.apk | tee analysis/apk-sha256.txt
+          unzip -t lkplay.apk > analysis/zip-integrity.txt
+          unzip -l lkplay.apk > analysis/apk-contents.txt
+          apktool d --force --output analysis/apktool lkplay.apk
+          set +e
+          jadx --deobf --show-bad-code --output-dir analysis/jadx lkplay.apk > analysis/jadx.log 2>&1
+          jadx_status=$?
+          set -e
+          printf '%s\n' "$jadx_status" > analysis/jadx-exit-code.txt
+          if [ "$jadx_status" -ne 0 ]; then
+            echo "::warning::JADX returned $jadx_status; partial output will be retained."
+          fi
+          test -d analysis/apktool
+          mkdir -p analysis/jadx
+
+      - name: Create searchable report
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "APK SHA-256"
+            cat analysis/apk-sha256.txt
+            echo
+            echo "JADX exit code"
+            cat analysis/jadx-exit-code.txt
+            echo
+            echo "Package and version"
+            grep -E '^(package:|sdkInfo:|versionInfo:)' analysis/apktool/apktool.yml 2>/dev/null || true
+            echo
+            echo "Login, MAC/device and Xtream references"
+            grep -RniE 'LoginActivity|player_api\.php|get\.php\?|mac_address|device_key|device_id|user_info|server_info|username|password|activation|portal' analysis/jadx analysis/apktool/smali* 2>/dev/null | head -n 1500 || true
+            echo
+            echo "Relevant source files"
+            find analysis/jadx -type f -name '*.java' | sort | grep -Ei 'login|auth|server|portal|playlist|player|api|xtream' || true
+          } > analysis/inspection-report.txt
+          sed -n '1,500p' analysis/inspection-report.txt
+
+      - name: Package decompilation
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd analysis
+          zip -qr ../LKPlay-decompiled.zip apktool jadx inspection-report.txt apk-sha256.txt zip-integrity.txt apk-contents.txt jadx-exit-code.txt jadx.log
+
+      - name: Upload decompilation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LKPlay-decompiled
+          path: |
+            LKPlay-decompiled.zip
+            analysis/inspection-report.txt
+            analysis/apk-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
