@@ -1,9 +1,12 @@
 package com.lbpro.stream.login;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 
 import org.json.JSONArray;
@@ -15,17 +18,70 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Inicializador sem interface: se já existe uma lista Xtream salva,
- * abre o HomeActivity diretamente. A tela original de login só aparece
- * na primeira configuração ou quando os dados salvos estão incompletos.
+ * Inicializador sem interface: solicita acesso à mídia quando necessário e,
+ * depois, abre HomeActivity com a lista Xtream já salva.
  */
 public final class StartupActivity extends Activity {
     private static final String PREFS = "PREF";
+    private static final int STORAGE_PERMISSION_REQUEST = 7001;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (requestStoragePermissionIfNeeded()) {
+            return;
+        }
+        continueStartup();
+    }
 
+    private boolean requestStoragePermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return false;
+        }
+
+        String[] permissions;
+        if (Build.VERSION.SDK_INT >= 33) {
+            permissions = new String[] {
+                    Manifest.permission.READ_MEDIA_IMAGES,
+                    Manifest.permission.READ_MEDIA_VIDEO,
+                    Manifest.permission.READ_MEDIA_AUDIO
+            };
+        } else if (Build.VERSION.SDK_INT <= 28) {
+            permissions = new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE
+            };
+        } else {
+            permissions = new String[] {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+            };
+        }
+
+        boolean missing = false;
+        for (String permission : permissions) {
+            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                missing = true;
+                break;
+            }
+        }
+
+        if (missing) {
+            requestPermissions(permissions, STORAGE_PERMISSION_REQUEST);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == STORAGE_PERMISSION_REQUEST) {
+            // A reprodução via rede continua disponível mesmo se a pessoa negar.
+            continueStartup();
+        }
+    }
+
+    private void continueStartup() {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         String listName = prefs.getString("xtream_list_name", "").trim();
         String username = prefs.getString("user_name", "").trim();
@@ -38,6 +94,7 @@ public final class StartupActivity extends Activity {
         if (listName.isEmpty() || username.isEmpty() || password.isEmpty()
                 || rawServer == null || rawServer.trim().isEmpty()) {
             openLogin();
+            finishWithoutAnimation();
             return;
         }
 
@@ -45,9 +102,8 @@ public final class StartupActivity extends Activity {
             String base = normalizeServer(rawServer);
             String apiUrl = buildApiUrl(base, username, password);
 
-            // Regrava o armazenamento com apenas a lista selecionada.
-            // Assim nenhum registro de playlist anterior pode ser escolhido
-            // por playlist_position ou permanecer junto da lista atual.
+            // Mantém uma única playlist, mas não zera a data do catálogo.
+            // O importador original decide sozinho se já passaram 24 horas.
             saveSinglePlaylist(prefs, listName, username, password, base, apiUrl);
 
             Intent home = new Intent();
@@ -56,16 +112,18 @@ public final class StartupActivity extends Activity {
                     "com.lbpro.stream.activities.HomeActivity"
             );
             home.putExtra("xtream_import_url", apiUrl);
-            home.putExtra("xtream_force_refresh", true);
             home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(home);
-            overridePendingTransition(0, 0);
+            finishWithoutAnimation();
         } catch (Exception e) {
             openLogin();
-        } finally {
-            finish();
-            overridePendingTransition(0, 0);
+            finishWithoutAnimation();
         }
+    }
+
+    private void finishWithoutAnimation() {
+        finish();
+        overridePendingTransition(0, 0);
     }
 
     private void openLogin() {
@@ -145,7 +203,6 @@ public final class StartupActivity extends Activity {
                 .putString("xtream_server", base)
                 .putInt("playlist_position", 0)
                 .putBoolean("is_m3u", false)
-                .putLong("last_playlist_date", 0L)
                 .apply();
     }
 }
