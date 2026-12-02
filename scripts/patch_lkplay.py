@@ -204,7 +204,7 @@ def patch_manifest(decoded: Path) -> None:
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def patch_home_activity(decoded: Path) -> None
+def patch_home_activity(decoded: Path) -> None:
     path = decoded / "smali/com/lbpro/stream/activities/HomeActivity.smali"
     text = path.read_text(encoding="utf-8")
     method_start = text.find(".method public final onCreate(Landroid/os/Bundle;)V")
@@ -433,11 +433,9 @@ def patch_vod_refresh(decoded: Path) -> None:
     content = path.read_text(encoding="utf-8")
     old = "    if-eq v1, v4, :cond_1"
     if content.count(old) == 1:
-        content = content.replace(old, "    nop", 1)
-    elif content.count("    nop    # LKPLAY_ALWAYS_REFRESH_VOD") == 0:
+        content = content.replace(old, "    nop    # LKPLAY_ALWAYS_REFRESH_VOD", 1)
+    elif content.count("    nop    # LKPLAY_ALWAYS_REFRESH_VOD") != 1:
         raise RuntimeError("A condição de atualização dos filmes não foi reconhecida.")
-    if "LKPLAY_ALWAYS_REFRESH_VOD" not in content:
-        content = content.replace("    nop\n", "    nop    # LKPLAY_ALWAYS_REFRESH_VOD\n", 1)
     path.write_text(content, encoding="utf-8")
 
 
