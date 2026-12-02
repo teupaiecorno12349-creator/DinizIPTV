@@ -21,6 +21,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Reuse one keystore across builds so future APK updates keep the same
+      # signing certificate and can be installed without clearing app data.
+      - name: Restore persistent LKPlay signing key
+        uses: actions/cache@v4
+        with:
+          path: .lkplay-signing/lkplay-build.jks
+          key: lkplay-signing-key-v1
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -97,17 +105,21 @@ jobs:
           "$BUILD_TOOLS/zipalign" -f 4 work/LKPlay-Xtream-unsigned.apk work/LKPlay-Xtream-aligned.apk
           test -s work/LKPlay-Xtream-aligned.apk
 
-      - name: Generate signing key
+      - name: Generate signing key when no cached key exists
         shell: bash
         run: |
           set -euxo pipefail
-          keytool -genkeypair -noprompt \
-            -keystore work/lkplay-build.jks \
-            -storepass "lkplay-build-only" \
-            -keypass "lkplay-build-only" \
-            -alias lkplay \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=LKPlay, OU=Android, O=LKPlay, L=BR, C=BR"
+          mkdir -p .lkplay-signing work
+          if [ ! -s .lkplay-signing/lkplay-build.jks ]; then
+            keytool -genkeypair -noprompt \
+              -keystore .lkplay-signing/lkplay-build.jks \
+              -storepass "lkplay-build-only" \
+              -keypass "lkplay-build-only" \
+              -alias lkplay \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=LKPlay, OU=Android, O=LKPlay, L=BR, C=BR"
+          fi
+          cp .lkplay-signing/lkplay-build.jks work/lkplay-build.jks
           test -s work/lkplay-build.jks
 
       - name: Sign APK
