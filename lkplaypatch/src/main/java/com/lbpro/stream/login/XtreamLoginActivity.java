@@ -76,13 +76,12 @@ public final class XtreamLoginActivity extends Activity {
 
         passwordField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         originalButtonText = String.valueOf(connectButton.getText());
-        boolean hasSavedLogin = prefill();
+        prefill();
         connectButton.setOnClickListener(v -> submitLogin());
-        if (hasSavedLogin) {
-            // Revalida o acesso e entra direto, sem pedir os dados novamente.
-            connectButton.post(this::submitLogin);
-        } else {
-            listField.requestFocus();
+        listField.requestFocus();
+        String loginError = getIntent().getStringExtra("login_error");
+        if (loginError != null && !loginError.trim().isEmpty()) {
+            Toast.makeText(this, loginError, Toast.LENGTH_LONG).show();
         }
     }
 
@@ -288,6 +287,11 @@ public final class XtreamLoginActivity extends Activity {
         edit.putString("password", password);
         edit.putString("server_url", base);
         edit.putString("xtream_server", base);
+        edit.putString("user_name", username);
+        edit.putString("password", password);
+        edit.putString("server_url", base);
+        edit.putInt("playlist_position", 0);
+        edit.putLong("last_playlist_date", 0L);
         edit.putBoolean("is_m3u", false);
         edit.putString("device_type", isTv ? "tv" : "mobile");
         edit.apply();
