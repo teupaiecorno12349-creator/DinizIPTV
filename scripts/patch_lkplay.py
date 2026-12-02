@@ -185,10 +185,26 @@ def patch_manifest(decoded: Path) -> None:
     ET.SubElement(intent_filter, "category", {attr("name"): "android.intent.category.LEANBACK_LAUNCHER"})
     ET.SubElement(intent_filter, "category", {attr("name"): "android.intent.category.LAUNCHER"})
 
+    # Permissões de mídia para Android 13+ e armazenamento legado.
+    manifest_permissions = {
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+    }
+    existing_permissions = {
+        node.attrib.get(attr("name"))
+        for node in root.findall("uses-permission")
+    }
+    app_index = list(root).index(application)
+    for permission in sorted(manifest_permissions):
+        if permission not in existing_permissions:
+            root.insert(app_index, ET.Element("uses-permission", {attr("name"): permission}))
+            app_index += 1
+
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def patch_home_activity(decoded: Path) -> None:
+def patch_home_activity(decoded: Path) -> None
     path = decoded / "smali/com/lbpro/stream/activities/HomeActivity.smali"
     text = path.read_text(encoding="utf-8")
     method_start = text.find(".method public final onCreate(Landroid/os/Bundle;)V")
@@ -382,18 +398,89 @@ def patch_query_decoding(decoded: Path) -> None:
         method = method.replace(old_user, new_user, 1)
         method = method.replace(old_pass, new_pass, 1)
 
-    # O LKPlay original conserva objetos do Realm quando a URL é igual.
-    # Força a limpeza do catálogo antes de cada importação Xtream para evitar
-    # registros antigos de uma sessão/lista anterior.
-    identity_guard = "    if-nez v0, :cond_0"
-    forced_guard = "    const/4 v0, 0x0\n\n" + identity_guard
-    if forced_guard not in method:
-        if method.count(identity_guard) != 1:
-            raise RuntimeError("A condição de cache do importador Xtream não foi reconhecida.")
-        method = method.replace(identity_guard, forced_guard, 1)
-
     text = text[:start] + method + text[end:]
     path.write_text(text, encoding="utf-8")
+
+
+
+def patch_cache_interval(decoded: Path) -> None:
+    # O binário original usava 72.000 segundos (20 horas). O catálogo
+    # deve permanecer válido durante 86.400 segundos (24 horas).
+    targets = [
+        decoded / "smali_classes2/m2/o.smali",
+        decoded / "smali_classes2/m2/m.smali",
+        decoded / "smali_classes2/m3/a.smali",
+    ]
+    total = 0
+    for path in targets:
+        if not path.is_file():
+            raise RuntimeError(f"Arquivo de cache não encontrado: {path}")
+        content = path.read_text(encoding="utf-8")
+        count = content.count("0x11940")
+        if count:
+            content = content.replace("0x11940", "0x15180")
+            path.write_text(content, encoding="utf-8")
+            total += count
+    if total < 7:
+        raise RuntimeError(f"Somente {total} limites de cache foram atualizados; esperado pelo menos 7.")
+
+
+def patch_vod_refresh(decoded: Path) -> None:
+    # O callback antigo só substituía os filmes no Realm quando a quantidade
+    # recebida mudava. Se a lista tivesse a mesma quantidade, extensões/IDs
+    # antigos continuavam associados aos filmes e a reprodução podia falhar.
+    path = decoded / "smali_classes2/m2/l.smali"
+    content = path.read_text(encoding="utf-8")
+    old = "    if-eq v1, v4, :cond_1"
+    if content.count(old) == 1:
+        content = content.replace(old, "    nop", 1)
+    elif content.count("    nop    # LKPLAY_ALWAYS_REFRESH_VOD") == 0:
+        raise RuntimeError("A condição de atualização dos filmes não foi reconhecida.")
+    if "LKPLAY_ALWAYS_REFRESH_VOD" not in content:
+        content = content.replace("    nop\n", "    nop    # LKPLAY_ALWAYS_REFRESH_VOD\n", 1)
+    path.write_text(content, encoding="utf-8")
+
+
+def patch_movie_extension_fallback(decoded: Path) -> None:
+    # Evita construir URLs terminadas em ".null" ou "." quando um provedor
+    # deixa container_extension vazio; nesse caso o player tenta .mp4.
+    path = decoded / "smali_classes4/p2/a.smali"
+    content = path.read_text(encoding="utf-8")
+    start = content.find(".method public static g(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;")
+    end = content.find(".end method", start)
+    if start < 0 or end < 0:
+        raise RuntimeError("Construtor de URL VOD C2241a.m5844g não encontrado.")
+    method = content[start:end]
+    if "lkplay_vod_extension_ready" not in method:
+        needle = "    .locals 1\n\n    new-instance v0, Ljava/lang/StringBuilder;"
+        replacement = """    .locals 1
+
+    if-eqz p4, :lkplay_vod_default_extension
+    invoke-virtual {p4}, Ljava/lang/String;->isEmpty()Z
+    move-result v0
+    if-nez v0, :lkplay_vod_default_extension
+    const-string v0, "null"
+    invoke-virtual {p4, v0}, Ljava/lang/String;->equalsIgnoreCase(Ljava/lang/String;)Z
+    move-result v0
+    if-nez v0, :lkplay_vod_default_extension
+    const-string v0, "."
+    invoke-virtual {p4, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :lkplay_vod_extension_ready
+    const/4 v0, 0x1
+    invoke-virtual {p4, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+    move-result-object p4
+    goto :lkplay_vod_extension_ready
+    :lkplay_vod_default_extension
+    const-string p4, "mp4"
+    :lkplay_vod_extension_ready
+
+    new-instance v0, Ljava/lang/StringBuilder;"""
+        if needle not in method:
+            raise RuntimeError("Ponto do construtor de URL VOD mudou.")
+        method = method.replace(needle, replacement, 1)
+        content = content[:start] + method + content[end:]
+        path.write_text(content, encoding="utf-8")
 
 
 def patch_playlist_navigation(decoded: Path) -> None:
@@ -424,6 +511,9 @@ def main() -> None:
     patch_signature_guard(decoded)
     patch_retrofit_base_url(decoded)
     patch_query_decoding(decoded)
+    patch_cache_interval(decoded)
+    patch_vod_refresh(decoded)
+    patch_movie_extension_fallback(decoded)
     patch_playlist_navigation(decoded)
 
     report = decoded / "LKPLAY-XTREAM-PATCH.txt"
@@ -432,7 +522,11 @@ def main() -> None:
         "Importação de catálogo reutiliza ActivityC2019o.P existente.\n"
         "Player e telas de conteúdo originais mantidos.\n"
         "URL-base Retrofit normalizada para terminar em barra.\n"
-        "Parâmetros username/password decodificados antes das chamadas API.\n",
+        "Parâmetros username/password decodificados antes das chamadas API.\n"
+        "Catálogo preservado por 24 horas, sem limpeza em cada abertura.\n"
+        "Lista de filmes substituída mesmo quando a contagem permanece igual.\n"
+        "Extensão VOD ausente normalizada para mp4.\n"
+        "Permissões de mídia Android 13+ declaradas e solicitadas no primeiro acesso.\n",
         encoding="utf-8",
     )
     print("LKPlay patch aplicado com sucesso.")
