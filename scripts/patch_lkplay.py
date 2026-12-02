@@ -154,14 +154,33 @@ def patch_manifest(decoded: Path) -> None:
 
     helper.attrib.clear()
     helper.set(attr("name"), helper_name)
-    helper.set(attr("exported"), "true")
+    helper.set(attr("exported"), "false")
     helper.set(attr("screenOrientation"), "landscape")
     helper.set(attr("theme"), "@style/Theme.AppCompat.NoActionBar.Translucent")
-
     for child in list(helper):
         helper.remove(child)
 
-    intent_filter = ET.SubElement(helper, "intent-filter")
+    # A atividade StartupActivity não desenha UI. Ela abre Home diretamente
+    # quando existe uma única playlist salva e só abre o login na primeira vez.
+    startup_name = "com.lbpro.stream.login.StartupActivity"
+    startup = None
+    for activity in application.findall("activity"):
+        if activity.attrib.get(attr("name")) == startup_name:
+            startup = activity
+            break
+    if startup is None:
+        startup = ET.Element("activity")
+        application.insert(0, startup)
+
+    startup.attrib.clear()
+    startup.set(attr("name"), startup_name)
+    startup.set(attr("exported"), "true")
+    startup.set(attr("screenOrientation"), "landscape")
+    startup.set(attr("theme"), "@android:style/Theme.NoDisplay")
+    for child in list(startup):
+        startup.remove(child)
+
+    intent_filter = ET.SubElement(startup, "intent-filter")
     ET.SubElement(intent_filter, "action", {attr("name"): "android.intent.action.MAIN"})
     ET.SubElement(intent_filter, "category", {attr("name"): "android.intent.category.LEANBACK_LAUNCHER"})
     ET.SubElement(intent_filter, "category", {attr("name"): "android.intent.category.LAUNCHER"})
@@ -362,6 +381,17 @@ def patch_query_decoding(decoded: Path) -> None:
             raise RuntimeError("Trecho do parser de usuário/senha mudou; patch abortado.")
         method = method.replace(old_user, new_user, 1)
         method = method.replace(old_pass, new_pass, 1)
+
+    # O LKPlay original conserva objetos do Realm quando a URL é igual.
+    # Força a limpeza do catálogo antes de cada importação Xtream para evitar
+    # registros antigos de uma sessão/lista anterior.
+    identity_guard = "    if-nez v0, :cond_0"
+    forced_guard = "    const/4 v0, 0x0\\n\\n" + identity_guard
+    if forced_guard not in method:
+        if method.count(identity_guard) != 1:
+            raise RuntimeError("A condição de cache do importador Xtream não foi reconhecida.")
+        method = method.replace(identity_guard, forced_guard, 1)
+
     text = text[:start] + method + text[end:]
     path.write_text(text, encoding="utf-8")
 
