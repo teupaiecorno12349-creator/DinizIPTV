@@ -386,7 +386,7 @@ def patch_query_decoding(decoded: Path) -> None:
     # Força a limpeza do catálogo antes de cada importação Xtream para evitar
     # registros antigos de uma sessão/lista anterior.
     identity_guard = "    if-nez v0, :cond_0"
-    forced_guard = "    const/4 v0, 0x0\\n\\n" + identity_guard
+    forced_guard = "    const/4 v0, 0x0\n\n" + identity_guard
     if forced_guard not in method:
         if method.count(identity_guard) != 1:
             raise RuntimeError("A condição de cache do importador Xtream não foi reconhecida.")
