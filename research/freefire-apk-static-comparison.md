@@ -140,3 +140,36 @@ The OBB archive itself is not corrupt and its internal version marker matches 1.
 2. The game reads local OBB data but then fails to retrieve a required online bootstrap/configuration/update resource from its legacy service infrastructure.
 
 To distinguish these, confirm the exact on-device path (no extra nested folder) and capture the complete error screen, including when it appears. Static inspection cannot determine whether the corresponding remote endpoint is currently reachable.
+
+
+## Screenshot diagnosis: startup download failure
+
+The user supplied a screenshot showing the game splash/loading screen ("CARREGANDO...") with the dialog "Falha no download — Tentar novamente?". The failure happens before the lobby/login flow, during the loading stage.
+
+Additional static checks on the original 1.26.1 APK:
+- Its DEX string pool contains the literal `Initializing Download of Application Config`.
+- Its manifest declares `com.unity3d.plugin.downloader.UnityDownloaderActivity` and `UnityDownloaderService`.
+- Its OBB is marked `useObb=True` in `assets/bin/Data/settings.xml`.
+
+Additional direct checks on the supplied OBB:
+- Full CRC test passes.
+- `assets/android/versioninfo` says `1.26.1 / 17`.
+- `assets/android/fileinfo` lists eight logical resource groups: gameassetbundles, main/gameentry, localization/lochotfix, config/resconf, avatar/assetindexer and optionalab_1 through optionalab_3.
+- Five corresponding core files exist under `assets/android/gameassetbundles/` in the OBB: gameassetbundles, gameentry, lochotfix, resconf and avatar/assetindexer. The optionalab groups are listed in metadata but are not separate files at that path.
+
+### Assessment
+
+The OBB is internally readable and version-matched, so a corrupt or wrong-version OBB is not supported by the evidence. The screenshot plus the APK's application-config download string and Unity downloader components point toward a startup bootstrap/config/resource download failing. This is the leading hypothesis, not a proven identification of the exact request: the generic dialog does not expose a URL, HTTP status or component name.
+
+This screenshot does not show an authentication or matchmaking failure; it occurs earlier. It also does not establish whether the failure is caused by an unavailable legacy Garena endpoint, a CDN/asset endpoint, a local OBB path/permission issue, DNS/TLS compatibility, or a version/config mismatch.
+
+### Most useful next diagnostic
+
+Confirm the OBB's exact on-device location:
+`/storage/emulated/0/Android/obb/com.dts.freefireth/main.2019011720.com.dts.freefireth.obb`
+
+Then distinguish:
+- If the game reports the same error with the OBB at that exact path and the device has working internet, the next step is an authorized diagnostic log (Android logcat or developer-provided logs) to identify the failed component/status code.
+- If the file is nested in an extra folder, has a renamed filename, or sits under another package directory, Android/game expansion lookup may not find it.
+
+No server protocol, authentication bypass, anti-cheat bypass or private service emulation was attempted.
