@@ -33,7 +33,7 @@ The recovered APK contains 21,924 entries under `assets/bin/Data/` (about 853 MB
 - Unity setting: `useObb=False`
 - Declares `com.dts.freefireth.FFMainActivity`, but that activity is not exported.
 - Launcher activity is an added `anticheatclaude.android.PortaoActivity`.
-- Adds a `networkSecurityConfig` resource and `FOREGROUND_SERVICE` permission.
+- Adds a `networkSecurityConfig` resource that explicitly sets `cleartextTrafficPermitted=True` in its base configuration, and adds `FOREGROUND_SERVICE` permission.
 - `allowBackup=False`.
 
 ### Original Free Fire 1.26.1 APK
@@ -64,7 +64,7 @@ Static string inspection found these broad differences:
 
 - The original 1.26.1 DEX contains Garena authentication/service hostname references, including `connect.garena.com`, `connect.garenanow.com` and `sso.garena.com`.
 - The recovered DEX and Unity metadata contain references to a fixed numeric host on port `18000`, plus a version namespace `v128`. The Java DEX also contains app-information and feedback route strings on that host.
-- The recovered DEX contains a custom online integrity-check component with challenge, rules and report concepts.
+- The recovered DEX contains a custom online integrity-check component with challenge, rules and report concepts. Its added Java module includes build/package/signature identity checks and file/library/process/memory-integrity components.
 - The numeric host has been intentionally redacted from this report because it belongs to a third-party private service.
 
 These are static references, not proof of successful live requests. In particular, they do not establish that the same host serves authentication, lobby, matchmaking and live game traffic. Confirming those roles would require authorized runtime observation or documentation from the service operator.
