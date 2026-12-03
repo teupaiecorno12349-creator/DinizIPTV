@@ -108,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/summarize.py <<'PY'
-          import re, json, pathlib, hashlib
+          import re, json, pathlib, hashlib, zipfile
           root = pathlib.Path("report")
           inputs = {"recovered":"input/FreeFire-Recovered.apk","original":"input/FreeFire-1.26.1.apk"}
           data = {}
@@ -132,9 +132,18 @@ jobs:
               dex = re.findall(r"\s+(classes(?:\d+)?\.dex)\s+", listing)
               libs = re.findall(r"\s+(lib/[^\s]+\.so)\s+", listing)
               abis = sorted(set(re.findall(r"lib/([^/]+)/[^\s]+\.so", listing)))
+              digest = hashlib.sha256()
+              with apk.open("rb") as stream:
+                  for block in iter(lambda: stream.read(1024 * 1024), b""):
+                      digest.update(block)
+              with zipfile.ZipFile(apk) as zf:
+                  entries = sorted(zf.namelist())
+              certs = re.findall(r"certificate SHA-256 digest: ([0-9a-fA-F:]+)", signature)
               data[label] = {
                   "size_bytes": apk.stat().st_size,
-                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "sha256": digest.hexdigest(),
+                  "entries": entries,
+                  "certificate_sha256": certs,
                   "badging": badging.splitlines()[:8],
                   "permissions": sorted(set(re.findall(r"uses-permission: name='([^']+)'", perms))),
                   "hosts": hosts,
@@ -164,7 +173,14 @@ jobs:
               md += [f"  - {h}" for h in d["hosts"]] or ["  - no plain HTTP(S) hostnames found"]
               md += [""]
           rh=set(data["recovered"]["hosts"]); oh=set(data["original"]["hosts"])
+          re=set(data["recovered"]["entries"]); oe=set(data["original"]["entries"])
           md += ["## Differences","",
+                 f"- APK entries only in recovered: {len(re-oe)}",
+                 *[f"  - {p}" for p in sorted(re-oe)[:100]],
+                 f"- APK entries only in 1.26.1: {len(oe-re)}",
+                 *[f"  - {p}" for p in sorted(oe-re)[:100]],
+                 f"- Signing certificate SHA-256 (recovered): {', '.join(data['recovered']['certificate_sha256']) or 'not parsed'}",
+                 f"- Signing certificate SHA-256 (1.26.1): {', '.join(data['original']['certificate_sha256']) or 'not parsed'}",
                  f"- Hostnames only in recovered APK: {', '.join(sorted(rh-oh)) or 'none detected'}",
                  f"- Hostnames only in 1.26.1 APK: {', '.join(sorted(oh-rh)) or 'none detected'}",
                  f"- Permissions only in recovered APK: {', '.join(sorted(set(data['recovered']['permissions'])-set(data['original']['permissions']))) or 'none'}",
