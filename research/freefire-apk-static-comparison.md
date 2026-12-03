@@ -205,3 +205,16 @@ For comparison:
 - All ten optional records: 108,118,744 bytes (about 108.1 MB / 103.1 MiB).
 
 This makes `optionalab_1` and `optionalab_2` the best size-based candidates for the download the user saw. It is **not yet proof** that those exact two bundles were downloaded: the amount reported by the UI may be rounded, include transport overhead or reflect a different configuration/update payload. To prove the file identities we would need an authorized post-download file listing or download log from the device.
+
+
+## Clarification: startup bootstrap vs optional asset bundles
+
+The user clarified that the observed failure is during the initial "CARREGANDO..." stage, before the lobby/interface appears. The original 1.26.1 APK has the string `Initializing Download of Application Config`, so a small bootstrap/application-configuration request is a more direct candidate for this particular failure than the recovered APK's `optionalab_N` Unity bundles.
+
+The earlier observation that `optionalab_1` + `optionalab_2` total about 18.3 MB only makes them a size-compatible candidate for the separate approximately-20-MB download that the user reports seeing in the recovered APK. It does **not** establish that the original 1.26.1 startup error concerns optional bundles, nor that the recovered APK's first download is the bootstrap required to render the lobby.
+
+The distinction is:
+1. **Bootstrap/application config:** likely a small manifest/config response required early in startup; may determine version, region, maintenance state, endpoints or which content to fetch. Its actual schema/content has not yet been established from the evidence in this report.
+2. **Optional Unity AssetBundles:** additional game content identified as `optionalab_1`–`optionalab_10` in the recovered build's resource metadata. The manifest sizes do not prove which were downloaded in the user's 20-MB event.
+
+Therefore the most defensible interpretation of the 1.26.1 screenshot is: the client fails in an early download/bootstrap stage before the lobby. The exact failed resource, URL and response status remain unknown. A generic dialog and a DEX log string are insufficient to identify the precise request. The next static-analysis focus should be the caller and surrounding method for `Initializing Download of Application Config`, plus the downloader's error-handling path; runtime logs from the device would then confirm the failing component and status.
