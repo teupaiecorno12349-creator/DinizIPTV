@@ -191,3 +191,17 @@ The `optionalab_N` names are generic identifiers. Static metadata does not revea
 The recovered APK also includes a custom launch/integrity module with a separate online rules/configuration channel. Its DEX references `localConfig.json` and a remote rules-fetch operation. This is separate from the ten Unity AssetBundles and appears to be small integrity/configuration data, not the large game-content package. Static inspection does not prove that this is the prompt the user accepted.
 
 **Best-supported answer:** the first-launch download is most likely one or more of the ten optional Unity AssetBundles (`optionalab_1`–`optionalab_10`), up to about 103 MiB if all ten are fetched. This is a strong static inference, not a captured download trace.
+
+
+## User reports the recovered APK's first download is about 20 MB
+
+This approximate amount is consistent with the first two optional resource records:
+- `optionalab_1`: 10,695,926 bytes (about 10.7 MB)
+- `optionalab_2`: 7,610,238 bytes (about 7.6 MB)
+- Combined: **18,306,164 bytes (about 18.3 MB / 17.5 MiB)**, which could reasonably be shown or remembered as roughly 20 MB.
+
+For comparison:
+- `optionalab_1` + `optionalab_2` + `optionalab_3`: 24,924,698 bytes (about 24.9 MB).
+- All ten optional records: 108,118,744 bytes (about 108.1 MB / 103.1 MiB).
+
+This makes `optionalab_1` and `optionalab_2` the best size-based candidates for the download the user saw. It is **not yet proof** that those exact two bundles were downloaded: the amount reported by the UI may be rounded, include transport overhead or reflect a different configuration/update payload. To prove the file identities we would need an authorized post-download file listing or download log from the device.
