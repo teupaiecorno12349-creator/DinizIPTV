@@ -119,3 +119,24 @@ Not established:
 ## Recommended next research step
 
 The matching 1.26.1 OBB is now available and passes its archive integrity check. The next useful diagnostic is to confirm whether the device installs this OBB under `Android/obb/com.dts.freefireth/` and whether the game reaches its local title/loading stage before reporting a network error. Separately, review the recovered APK's added launch/integrity module and map service roles only through authorized documentation or owner-provided diagnostics. Do not assume that changing a hostname alone is sufficient to make the older client compatible.
+
+
+## New symptom reported: startup shows "failed / could not download"
+
+The user reports that after installing the 1.26.1 APK with this OBB, the game opens and then reports that a download failed.
+
+The OBB has now been checked directly from the uploaded bytes:
+- SHA-256: `f38f1237e93ffd060ab5a3ace743f3f1fb774d84856ff3512cad36ae3df49083`
+- Full ZIP CRC/integrity test: passed (`unzip -tq`, exit code 0; no errors)
+- `assets/android/versioninfo`: `1.26.1`, build marker `17`
+- `assets/android/fileinfo` lists the expected gameassetbundles, gameentry, localization/resconf, avatar index and optional asset bundles.
+
+The original APK's Unity settings file contains `useObb=True`. The original APK's DEX also includes the legacy Garena/Beetalk SDK components, an update manager, and the literal initialization string `Initializing Download of Application Config`. This proves that the client contains an application-configuration download path, but it does not prove that this is the exact dialog or failed request seen by the user.
+
+### Diagnostic interpretation
+
+The OBB archive itself is not corrupt and its internal version marker matches 1.26.1. Therefore the reported download error is not explained by a damaged OBB archive. Two possibilities remain distinct:
+1. Android/game cannot locate or read the OBB because it is not installed under the exact package expansion path `Android/obb/com.dts.freefireth/main.2019011720.com.dts.freefireth.obb`.
+2. The game reads local OBB data but then fails to retrieve a required online bootstrap/configuration/update resource from its legacy service infrastructure.
+
+To distinguish these, confirm the exact on-device path (no extra nested folder) and capture the complete error screen, including when it appears. Static inspection cannot determine whether the corresponding remote endpoint is currently reachable.
