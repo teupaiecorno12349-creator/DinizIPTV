@@ -1,0 +1,133 @@
+name: FF Classic 1.26.1 - Static inspection
+
+on:
+  workflow_dispatch:
+    inputs:
+      apk_url:
+        description: "Direct HTTPS download URL for the original 1.26.1 APK"
+        required: true
+        type: string
+      obb_url:
+        description: "Direct HTTPS download URL for main.2019011720.com.dts.freefireth.obb"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Install inspection tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y unzip p7zip-full file binutils curl wget python3
+          wget -q https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.10.0.jar -O /tmp/apktool.jar
+          printf '#!/usr/bin/env bash\nexec java -jar /tmp/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+          wget -q https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -O /tmp/jadx.zip
+          sudo mkdir -p /opt/jadx
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
+          sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
+          apktool --version
+          jadx --version
+
+      - name: Download original APK and OBB
+        env:
+          APK_URL: ${{ inputs.apk_url }}
+          OBB_URL: ${{ inputs.obb_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input analysis
+          curl -fL --retry 3 --retry-delay 5 "$APK_URL" -o input/freefire-1.26.1.apk
+          curl -fL --retry 3 --retry-delay 5 "$OBB_URL" -o input/main.2019011720.com.dts.freefireth.obb
+          ls -lh input
+          sha256sum input/* | tee analysis/sha256.txt
+          file input/* | tee analysis/file-types.txt
+
+      - name: Inspect APK container and Android metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -t input/freefire-1.26.1.apk > analysis/apk-zip-test.txt
+          unzip -l input/freefire-1.26.1.apk > analysis/apk-file-list.txt
+          mkdir -p analysis/apk-extracted
+          unzip -q input/freefire-1.26.1.apk -d analysis/apk-extracted
+          apktool d -f -o analysis/apktool input/freefire-1.26.1.apk
+          {
+            echo "=== APKTOOL METADATA ==="
+            grep -E '^(package:|sdkInfo:|versionInfo:)' analysis/apktool/apktool.yml || true
+            echo
+            echo "=== MANIFEST COMPONENTS / PERMISSIONS ==="
+            grep -nE 'uses-permission|activity|service|receiver|provider|meta-data|uses-sdk' analysis/apktool/AndroidManifest.xml || true
+            echo
+            echo "=== NATIVE LIBRARIES ==="
+            find analysis/apk-extracted/lib -type f -name '*.so' -print 2>/dev/null | sort || true
+          } > analysis/android-metadata.txt
+
+      - name: Decompile DEX and inspect native strings
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          jadx --deobf --show-bad-code --output-dir analysis/jadx input/freefire-1.26.1.apk > analysis/jadx.log 2>&1
+          echo "$?" > analysis/jadx-exit-code.txt
+          set -e
+          mkdir -p analysis/native-strings
+          while IFS= read -r so; do
+            name=$(basename "$so")
+            strings -a "$so" > "analysis/native-strings/$name.txt" || true
+          done < <(find analysis/apk-extracted/lib -type f -name '*.so' 2>/dev/null)
+          grep -RniE 'https?://|wss?://|login|auth|match|battle|room|update|version|gateway|region|facebook|google|firebase' analysis/jadx analysis/native-strings 2>/dev/null | head -n 5000 > analysis/network-and-flow-hints.txt || true
+
+      - name: Inspect OBB container
+        shell: bash
+        run: |
+          set -euo pipefail
+          7z t input/main.2019011720.com.dts.freefireth.obb > analysis/obb-test.txt
+          7z l -slt input/main.2019011720.com.dts.freefireth.obb > analysis/obb-file-list.txt
+          mkdir -p analysis/obb-extracted
+          7z x -y -oanalysis/obb-extracted input/main.2019011720.com.dts.freefireth.obb > analysis/obb-extract.log
+          find analysis/obb-extracted -type f -printf '%s %p\n' | sort -nr | head -n 500 > analysis/obb-largest-files.txt
+          find analysis/obb-extracted -type f \( -iname '*.unity3d' -o -iname '*.assets' -o -iname '*.bundle' -o -iname '*metadata*' -o -iname '*.dat' \) -printf '%s %p\n' | sort -nr > analysis/unity-candidate-files.txt
+
+      - name: Create inspection summary
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "# FF Classic 1.26.1 inspection"
+            echo
+            echo "## Input hashes"
+            cat analysis/sha256.txt
+            echo
+            echo "## Android package"
+            cat analysis/android-metadata.txt
+            echo
+            echo "## OBB integrity"
+            tail -n 12 analysis/obb-test.txt
+            echo
+            echo "## Largest OBB files"
+            cat analysis/obb-largest-files.txt
+            echo
+            echo "## Unity candidate files"
+            cat analysis/unity-candidate-files.txt
+            echo
+            echo "## Network / startup hints"
+            cat analysis/network-and-flow-hints.txt
+          } > analysis/REPORT.md
+
+      - name: Upload inspection report and extracted metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: FF-Classic-1.26.1-Inspection
+          path: |
+            analysis/
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 14
