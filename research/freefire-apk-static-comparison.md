@@ -173,3 +173,21 @@ Then distinguish:
 - If the file is nested in an extra folder, has a renamed filename, or sits under another package directory, Android/game expansion lookup may not find it.
 
 No server protocol, authentication bypass, anti-cheat bypass or private service emulation was attempted.
+
+
+## Recovered APK: likely first-launch content download
+
+The recovered APK's `assets/android/fileinfo` contains 37 resource records:
+- 27 entries marked `True` match 27 files present under `assets/android/gameassetbundles/` inside the APK (5,814,837 bytes total).
+- 10 entries named `optionalab_1` through `optionalab_10` are marked `False` and have no corresponding bundled file in the APK.
+- Their combined listed size is **108,118,744 bytes (about 103.1 MiB / 108.1 MB)**.
+
+The added DEX also contains a literal `Optional/android/gameassetbundles/` path marker alongside `Compulsory/android/fileinfo`, `Compulsory/android/versioninfo` and `Compulsory/android/gameassetbundles/`. This is strong static evidence that the recovered build can fetch optional Unity AssetBundles after installation and is the best candidate for the first-launch content download the user describes.
+
+The `optionalab_N` names are generic identifiers. Static metadata does not reveal whether an individual bundle holds a map, skin, mode or another asset, nor whether all ten download at once. A runtime file listing or authorized download log from the device after the download would identify the exact subset.
+
+### Separate online integrity/config channel
+
+The recovered APK also includes a custom launch/integrity module with a separate online rules/configuration channel. Its DEX references `localConfig.json` and a remote rules-fetch operation. This is separate from the ten Unity AssetBundles and appears to be small integrity/configuration data, not the large game-content package. Static inspection does not prove that this is the prompt the user accepted.
+
+**Best-supported answer:** the first-launch download is most likely one or more of the ten optional Unity AssetBundles (`optionalab_1`–`optionalab_10`), up to about 103 MiB if all ten are fetched. This is a strong static inference, not a captured download trace.
