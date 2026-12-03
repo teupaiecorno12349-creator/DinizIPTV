@@ -48,7 +48,39 @@ The recovered APK contains 21,924 entries under `assets/bin/Data/` (about 853 MB
 - No manifest `networkSecurityConfig` reference was found.
 - `allowBackup=True`.
 
-**Practical implication:** the uploaded 1.26.1 file is a base APK that expects external expansion data. No OBB file was included in the upload. Missing expansion data is a plausible reason for incomplete startup or missing game content; it is separate from server availability.
+**Practical implication before the OBB arrived:** the 1.26.1 APK is a base APK that expects external expansion data. The matching OBB has now been supplied and validated; see the next section. Missing OBB is therefore no longer the leading explanation, provided Android has the OBB installed in the correct expansion directory.
+
+
+## Matching OBB supplied and validated
+
+The file `main.2019011720.com.dts.freefireth.obb` has now been supplied and inspected.
+
+| OBB check | Result |
+|---|---|
+| File size | 372,350,383 bytes |
+| SHA-256 | `f38f1237e93ffd060ab5a3ace743f3f1fb774d84856ff3512cad36ae3df49083` |
+| ZIP/OBB integrity | passed full decompression and CRC test |
+| Entries | 22,315 |
+| Uncompressed contents | 838,942,410 bytes |
+| Compressed size reported by ZIP central directory | 368,322,059 bytes |
+| `assets/android/versioninfo` | `1.26.1 / 17` |
+| `assets/android/fileinfo` | 8 metadata records |
+| Unity data entries | 22,304 under `assets/bin/Data/` |
+
+This OBB matches the original APK identity in its filename: version code `2019011720` and package `com.dts.freefireth`. The APK's own Unity `settings.xml` says `useObb=True`, and its manifest declares version `1.26.1` / version code `2019011720`. The OBB version metadata also says `1.26.1`.
+
+### Updated size comparison
+
+The correct comparison is not 451.85 MB versus 64.95 MB alone. The 1.26.1 installation consists of both the APK and its OBB:
+
+- 1.26.1 APK + OBB: **437,302,104 bytes** combined.
+- Recovered APK: **451,850,340 bytes**.
+- Combined uncompressed APK + OBB contents for 1.26.1: **1,031,312,699 bytes**.
+- Recovered APK uncompressed contents: **1,035,977,302 bytes**.
+
+So the two distributions are surprisingly close in total footprint once the OBB is counted. The large standalone-APK size difference is primarily a packaging/layout difference, not evidence that 1.26.1 is missing most of its maps or assets.
+
+**Updated conclusion:** the correct expansion file is present, readable and internally consistent with the 1.26.1 APK. This removes a major installation-completeness uncertainty. It does not prove that the OBB is placed correctly on the Android device or that the game's remote services are available; it also does not explain server-side login or matchmaking failures.
 
 ## What changed in the recovered client
 
@@ -82,7 +114,8 @@ Not established:
 2. The request/response protocol, authentication rules, session model or gameplay transport.
 3. Whether the 1.26.1 backend protocol is compatible with the service referenced by the recovered build.
 4. Whether the recovered APK's assets can be used by 1.26.1. The version mismatch makes that unsafe to assume.
+5. Whether the 1.26.1 application can complete startup on the user's device with the supplied OBB correctly installed. Static inspection establishes a matching OBB, not successful runtime startup.
 
 ## Recommended next research step
 
-Obtain the exact OBB expansion file associated with the 1.26.1 package/version, if it is legitimately available. Separately, review the recovered APK's added launch/integrity module and map each service reference to its role using authorized documentation or owner-provided diagnostics. Do not assume that changing a hostname alone is sufficient to make the older client compatible.
+The matching 1.26.1 OBB is now available and passes its archive integrity check. The next useful diagnostic is to confirm whether the device installs this OBB under `Android/obb/com.dts.freefireth/` and whether the game reaches its local title/loading stage before reporting a network error. Separately, review the recovered APK's added launch/integrity module and map service roles only through authorized documentation or owner-provided diagnostics. Do not assume that changing a hostname alone is sufficient to make the older client compatible.
