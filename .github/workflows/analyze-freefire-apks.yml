@@ -1,0 +1,185 @@
+name: Analyze Free Fire APKs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check input secrets
+        env:
+          RECOVERED_URL: ${{ secrets.FF_RECOVERED_APK_URL }}
+          ORIGINAL_URL: ${{ secrets.FF_1261_APK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$RECOVERED_URL" || -z "$ORIGINAL_URL" ]]; then
+            echo "::error::Configure Actions secrets FF_RECOVERED_APK_URL and FF_1261_APK_URL first."
+            exit 1
+          fi
+          [[ "$RECOVERED_URL" == https://* ]] || { echo "::error::Recovered APK URL must use HTTPS."; exit 1; }
+          [[ "$ORIGINAL_URL" == https://* ]] || { echo "::error::Free Fire 1.26.1 URL must use HTTPS."; exit 1; }
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install analysis tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y curl unzip zip binutils python3
+          sdkmanager "platform-tools" "build-tools;35.0.0"
+          echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
+          curl -fsSL https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.10.0.jar -o /tmp/apktool.jar
+          printf '#!/usr/bin/env bash\nexec java -jar /tmp/apktool.jar "$@"\n' | sudo tee /usr/local/bin/apktool >/dev/null
+          sudo chmod +x /usr/local/bin/apktool
+          curl -fsSL https://github.com/skylot/jadx/releases/download/v1.5.1/jadx-1.5.1.zip -o /tmp/jadx.zip
+          sudo mkdir -p /opt/jadx
+          sudo unzip -q /tmp/jadx.zip -d /opt/jadx
+          sudo ln -sf /opt/jadx/bin/jadx /usr/local/bin/jadx
+          apktool --version
+          jadx --version
+
+      - name: Download APK inputs
+        env:
+          RECOVERED_URL: ${{ secrets.FF_RECOVERED_APK_URL }}
+          ORIGINAL_URL: ${{ secrets.FF_1261_APK_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p input
+          curl --fail --location --silent --show-error --retry 3 --connect-timeout 30 --max-time 3600 "$RECOVERED_URL" -o "input/FreeFire-Recovered.apk"
+          curl --fail --location --silent --show-error --retry 3 --connect-timeout 30 --max-time 1800 "$ORIGINAL_URL" -o "input/FreeFire-1.26.1.apk"
+          test "$(stat -c%s input/FreeFire-Recovered.apk)" -gt 1000000
+          test "$(stat -c%s input/FreeFire-1.26.1.apk)" -gt 1000000
+          sha256sum input/*.apk | tee input/SHA256SUMS.txt
+          ls -lh input/*.apk
+
+      - name: Inspect APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p report/recovered report/original
+          for item in "recovered:FreeFire-Recovered.apk" "original:FreeFire-1.26.1.apk"; do
+            IFS=: read -r key apk <<< "$item"
+            file="input/$apk"
+            out="report/$key"
+            unzip -tqq "$file"
+            aapt dump badging "$file" > "$out/badging.txt"
+            aapt dump permissions "$file" > "$out/permissions.txt"
+            apksigner verify --verbose --print-certs "$file" > "$out/signature.txt" 2>&1 || true
+            unzip -l "$file" > "$out/archive-list.txt"
+            strings -a "$file" > "$out/strings.txt"
+            apktool d -f "$file" -o "$out/apktool" > "$out/apktool.log" 2>&1
+            set +e
+            timeout 20m jadx --deobf --show-bad-code -d "$out/jadx" "$file" > "$out/jadx.log" 2>&1
+            echo "$?" > "$out/jadx-exit-code.txt"
+            set -e
+          done
+
+      - name: Build comparison report
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > /tmp/summarize.py <<'PY'
+          import re, json, pathlib, hashlib
+          root = pathlib.Path("report")
+          inputs = {"recovered":"input/FreeFire-Recovered.apk","original":"input/FreeFire-1.26.1.apk"}
+          data = {}
+          for label, apk_s in inputs.items():
+              apk = pathlib.Path(apk_s)
+              base = root / label
+              badging = (base/"badging.txt").read_text(errors="ignore")
+              perms = (base/"permissions.txt").read_text(errors="ignore")
+              listing = (base/"archive-list.txt").read_text(errors="ignore")
+              signature = (base/"signature.txt").read_text(errors="ignore")
+              strings = (base/"strings.txt").read_text(errors="ignore")
+              text_parts = [strings]
+              code_root = base/"jadx"
+              if code_root.exists():
+                  for p in code_root.rglob("*"):
+                      if p.is_file() and p.suffix in (".java",".xml",".json",".txt",".kt"):
+                          try: text_parts.append(p.read_text(errors="ignore"))
+                          except OSError: pass
+              combined = "\n".join(text_parts)
+              hosts = sorted(set(m.group(1).lower() for m in re.finditer(r"https?://([a-zA-Z0-9.-]+)", combined)))
+              dex = re.findall(r"\s+(classes(?:\d+)?\.dex)\s+", listing)
+              libs = re.findall(r"\s+(lib/[^\s]+\.so)\s+", listing)
+              abis = sorted(set(re.findall(r"lib/([^/]+)/[^\s]+\.so", listing)))
+              data[label] = {
+                  "size_bytes": apk.stat().st_size,
+                  "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+                  "badging": badging.splitlines()[:8],
+                  "permissions": sorted(set(re.findall(r"uses-permission: name='([^']+)'", perms))),
+                  "hosts": hosts,
+                  "dex_files": dex,
+                  "native_abis": abis,
+                  "native_lib_count": len(libs),
+                  "signature_summary": [line.strip() for line in signature.splitlines() if "Signer" in line or "SHA-256" in line][:12],
+                  "apktool_ok": (base/"apktool/AndroidManifest.xml").exists(),
+                  "jadx_exit_code": (base/"jadx-exit-code.txt").read_text().strip() if (base/"jadx-exit-code.txt").exists() else "not-run"
+              }
+          (root/"comparison.json").write_text(json.dumps(data,indent=2,ensure_ascii=False))
+          md = ["# Free Fire APK static comparison","",
+                "Static inspection only. APKs were not installed or executed. Network hosts are reported at hostname level only.",""]
+          for label, title in [("recovered","Recovered APK"),("original","Free Fire 1.26.1")]:
+              d=data[label]
+              md += [f"## {title}",f"- Size: {d['size_bytes']:,} bytes",f"- SHA-256: {d['sha256']}",
+                     f"- Package/version: {'; '.join(d['badging'])}",
+                     f"- DEX files: {', '.join(d['dex_files']) or 'not detected'}",
+                     f"- Native ABIs: {', '.join(d['native_abis']) or 'none detected'}",
+                     f"- Native library count: {d['native_lib_count']}",
+                     f"- Apktool manifest decoded: {d['apktool_ok']}",
+                     f"- JADX exit code: {d['jadx_exit_code']}",
+                     "- Permissions:"]
+              md += [f"  - {p}" for p in d["permissions"]] or ["  - none parsed"]
+              md += ["- Network hostnames:"]
+              md += [f"  - {h}" for h in d["hosts"]] or ["  - no plain HTTP(S) hostnames found"]
+              md += [""]
+          rh=set(data["recovered"]["hosts"]); oh=set(data["original"]["hosts"])
+          md += ["## Differences","",
+                 f"- Hostnames only in recovered APK: {', '.join(sorted(rh-oh)) or 'none detected'}",
+                 f"- Hostnames only in 1.26.1 APK: {', '.join(sorted(oh-rh)) or 'none detected'}",
+                 f"- Permissions only in recovered APK: {', '.join(sorted(set(data['recovered']['permissions'])-set(data['original']['permissions']))) or 'none'}",
+                 f"- Permissions only in 1.26.1 APK: {', '.join(sorted(set(data['original']['permissions'])-set(data['recovered']['permissions']))) or 'none'}",
+                 "",
+                 "## Interpretation limits","",
+                 "A hostname does not prove that a server is reachable or that login succeeds. Encrypted configuration, native code, certificate pinning, remote configuration and server-side compatibility may require separate authorized review.",
+                 "This report does not attempt authentication bypass, anti-cheat circumvention, packet replay or private-server protocol emulation."]
+          (root/"REPORT.md").write_text("\n".join(md)+"\n")
+          print((root/"REPORT.md").read_text())
+          PY
+          python3 /tmp/summarize.py
+
+      - name: Upload analysis report
+        uses: actions/upload-artifact@v4
+        with:
+          name: FreeFire-static-comparison
+          path: |
+            report/REPORT.md
+            report/comparison.json
+            report/recovered/badging.txt
+            report/recovered/permissions.txt
+            report/recovered/signature.txt
+            report/recovered/archive-list.txt
+            report/original/badging.txt
+            report/original/permissions.txt
+            report/original/signature.txt
+            report/original/archive-list.txt
+          if-no-files-found: error
+          retention-days: 7
