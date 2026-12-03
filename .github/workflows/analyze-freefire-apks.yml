@@ -43,6 +43,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y curl unzip zip binutils python3
+          python3 -m pip install --user --break-system-packages gdown==5.2.0
           sdkmanager "platform-tools" "build-tools;35.0.0"
           echo "$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_PATH"
           curl -fsSL https://bitbucket.org/iBotPeaches/apktool/downloads/apktool_2.10.0.jar -o /tmp/apktool.jar
@@ -63,8 +64,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p input
-          curl --fail --location --silent --show-error --retry 3 --connect-timeout 30 --max-time 3600 "$RECOVERED_URL" -o "input/FreeFire-Recovered.apk"
-          curl --fail --location --silent --show-error --retry 3 --connect-timeout 30 --max-time 1800 "$ORIGINAL_URL" -o "input/FreeFire-1.26.1.apk"
+          download_input() {
+            url="$1"
+            target="$2"
+            if [[ "$url" == *drive.google.com* ]]; then
+              gdown --fuzzy "$url" -O "$target"
+            else
+              curl --fail --location --silent --show-error --retry 3 --connect-timeout 30 --max-time 3600 "$url" -o "$target"
+            fi
+          }
+          download_input "$RECOVERED_URL" "input/FreeFire-Recovered.apk"
+          download_input "$ORIGINAL_URL" "input/FreeFire-1.26.1.apk"
           test "$(stat -c%s input/FreeFire-Recovered.apk)" -gt 1000000
           test "$(stat -c%s input/FreeFire-1.26.1.apk)" -gt 1000000
           sha256sum input/*.apk | tee input/SHA256SUMS.txt
@@ -85,8 +95,9 @@ jobs:
             apksigner verify --verbose --print-certs "$file" > "$out/signature.txt" 2>&1 || true
             unzip -l "$file" > "$out/archive-list.txt"
             strings -a "$file" > "$out/strings.txt"
-            apktool d -f "$file" -o "$out/apktool" > "$out/apktool.log" 2>&1
             set +e
+            timeout 20m apktool d -f --no-src "$file" -o "$out/apktool" > "$out/apktool.log" 2>&1
+            echo "$?" > "$out/apktool-exit-code.txt"
             timeout 20m jadx --deobf --show-bad-code -d "$out/jadx" "$file" > "$out/jadx.log" 2>&1
             echo "$?" > "$out/jadx-exit-code.txt"
             set -e
@@ -132,6 +143,7 @@ jobs:
                   "native_lib_count": len(libs),
                   "signature_summary": [line.strip() for line in signature.splitlines() if "Signer" in line or "SHA-256" in line][:12],
                   "apktool_ok": (base/"apktool/AndroidManifest.xml").exists(),
+                  "apktool_exit_code": (base/"apktool-exit-code.txt").read_text().strip() if (base/"apktool-exit-code.txt").exists() else "not-run",
                   "jadx_exit_code": (base/"jadx-exit-code.txt").read_text().strip() if (base/"jadx-exit-code.txt").exists() else "not-run"
               }
           (root/"comparison.json").write_text(json.dumps(data,indent=2,ensure_ascii=False))
@@ -144,7 +156,7 @@ jobs:
                      f"- DEX files: {', '.join(d['dex_files']) or 'not detected'}",
                      f"- Native ABIs: {', '.join(d['native_abis']) or 'none detected'}",
                      f"- Native library count: {d['native_lib_count']}",
-                     f"- Apktool manifest decoded: {d['apktool_ok']}",
+                     f"- Apktool manifest decoded: {d['apktool_ok']} (exit {d['apktool_exit_code']})",
                      f"- JADX exit code: {d['jadx_exit_code']}",
                      "- Permissions:"]
               md += [f"  - {p}" for p in d["permissions"]] or ["  - none parsed"]
