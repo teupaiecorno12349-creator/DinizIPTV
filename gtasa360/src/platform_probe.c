@@ -10,7 +10,7 @@
 
 volatile uint32_t gtasa360_probe_simulation_ticks = 0;
 volatile uint32_t gtasa360_probe_dropped_ticks = 0;
-volatile uint64_t gtasa360_probe_phase_units = 0;
+volatile uint32_t gtasa360_probe_phase_units = 0;
 
 __attribute__((noreturn)) void _start(void)
 {
@@ -20,7 +20,7 @@ __attribute__((noreturn)) void _start(void)
     for (;;) {
         /* Two synthetic 60 Hz intervals produce one 30 Hz update. */
         const uint32_t steps =
-            gtasa_frame_clock_advance(&clock, 16666667ULL);
+            gtasa_frame_clock_advance(&clock, 16667u);
 
         gtasa360_probe_simulation_ticks += steps;
         gtasa360_probe_dropped_ticks = (uint32_t)clock.dropped_ticks;
