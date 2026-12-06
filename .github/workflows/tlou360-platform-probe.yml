@@ -40,7 +40,7 @@ jobs:
           EXPECTED_SHA="c71a1a4586a2eb1741c632b164ad74e90532cdb7bf0851774544998b35312d37"
           BASE="https://github.com/PedroMarioaBros/OpenXeChain-X360-Builder/releases/download/openxechain-x360-toolchain-v1"
           curl --fail --show-error --location --retry 3 --retry-all-errors "$BASE/openxechain-x360-toolchain.tar.xz" --output "$ARCHIVE"
-          printf '%s  %s\\n' "$EXPECTED_SHA" "$ARCHIVE" | sha256sum --check -
+          printf '%s  %s\n' "$EXPECTED_SHA" "$ARCHIVE" | sha256sum --check -
           tar -tJf "$ARCHIVE" > "$RUNNER_TEMP/toolchain-files.txt"
           for required in xenon/bin/clang xenon/bin/lld-link xenon/bin/synthxex xenon/lib/xecorelib.a; do
             grep -Fx "$required" "$RUNNER_TEMP/toolchain-files.txt"
@@ -65,7 +65,7 @@ jobs:
           data = p.read_bytes()
           assert data[:2] == b'MZ', 'missing DOS signature'
           pe = int.from_bytes(data[0x3c:0x40], 'little')
-          assert data[pe:pe+4] == b'PE\\0\\0', 'missing PE signature'
+          assert data[pe:pe+4] == b'PE\0\0', 'missing PE signature'
           machine = int.from_bytes(data[pe+4:pe+6], 'little')
           magic = int.from_bytes(data[pe+24:pe+26], 'little')
           subsystem = int.from_bytes(data[pe+24+68:pe+24+70], 'little')
