@@ -27,12 +27,18 @@ The PS2 game executable is MIPS/R5900 code, while Xbox 360 executes PowerPC code
 
 - [x] Dedicated branch created.
 - [x] Fixed 30 Hz clock/simulation scheduler implemented as portable C.
-- [x] Host-side timing tests added.
-- [ ] Scheduler compiled for Xbox 360 and XEX packaged in CI.
+- [x] Host-side timing tests added and passed in CI.
+- [x] Scheduler compiled for Xbox 360 and XEX packaged in CI (run 47695738302).
 - [ ] Real Xbox 360 timer and wait/sleep integration.
 - [ ] Xenos renderer, controller, storage, and audio backends.
 - [ ] PS2-specific asset compatibility tests.
 - [ ] Playable world/gameplay systems.
+
+## Latest build verification
+
+GitHub Actions run 47695738302 completed successfully. The host test printed `GTA SA 30 Hz frame-clock tests passed`; the PE was PowerPC/Xbox 360 (`machine 0x01F2`, subsystem `0x000E`), the XEX header magic was `XEX2`, and the XEX SHA-256 was `a6aaf41edf5f4977e5e77deb166064ba913c388493c976e80e49ae6ebf24d70c`. This verifies compilation and packaging only. The XEX has not been tested on a physical console and is not a game build.
+
+Build page: https://github.com/teupaiecorno12349-creator/DinizIPTV/actions/runs/47695738302
 
 ## Layout
 
