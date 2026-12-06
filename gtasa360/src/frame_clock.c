@@ -12,20 +12,20 @@ void gtasa_frame_clock_reset(GtasaFrameClock *clock)
 }
 
 uint32_t gtasa_frame_clock_advance(GtasaFrameClock *clock,
-                                   uint64_t elapsed_ns)
+                                   uint32_t elapsed_us)
 {
     uint32_t steps = 0;
-    const uint64_t tick_units = GTASA_CLOCK_UNITS_PER_SECOND;
+    const uint32_t tick_units = GTASA_CLOCK_UNITS_PER_SECOND;
 
     if (!clock) {
         return 0;
     }
 
-    if (elapsed_ns > GTASA_MAX_ELAPSED_NS) {
-        elapsed_ns = GTASA_MAX_ELAPSED_NS;
+    if (elapsed_us > GTASA_MAX_ELAPSED_US) {
+        elapsed_us = GTASA_MAX_ELAPSED_US;
     }
 
-    clock->phase_units += elapsed_ns * GTASA_TARGET_FPS;
+    clock->phase_units += elapsed_us * GTASA_TARGET_FPS;
 
     while (clock->phase_units >= tick_units &&
            steps < GTASA_MAX_CATCH_UP_STEPS) {
