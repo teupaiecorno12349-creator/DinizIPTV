@@ -1,0 +1,107 @@
+name: GTA SA 30 FPS foundation
+
+on:
+  push:
+    branches:
+      - gtasa-ps2-x360-port
+    paths:
+      - "gtasa360/**"
+      - ".github/workflows/gtasa360-foundation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gtasa360-foundation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-xex:
+    name: Compile native Xbox 360 platform probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: gtasa-ps2-x360-port
+
+      - name: Install host utilities
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl xz-utils file python3
+
+      - name: Download and verify OpenXeChain toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p gtasa360/build "$RUNNER_TEMP/openxechain"
+          ARCHIVE="$RUNNER_TEMP/openxechain-x360-toolchain.tar.xz"
+          EXPECTED_SHA="c71a1a4586a2eb1741c632b164ad74e90532cdb7bf0851774544998b35312d37"
+          BASE="https://github.com/PedroMarioaBros/OpenXeChain-X360-Builder/releases/download/openxechain-x360-toolchain-v1"
+          curl --fail --show-error --location --retry 3 --retry-all-errors "$BASE/openxechain-x360-toolchain.tar.xz" --output "$ARCHIVE"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$ARCHIVE" | sha256sum --check -
+          tar -tJf "$ARCHIVE" > "$RUNNER_TEMP/toolchain-files.txt"
+          for required in xenon/bin/clang xenon/bin/lld-link xenon/bin/synthxex xenon/lib/xecorelib.a; do
+            grep -Fx "$required" "$RUNNER_TEMP/toolchain-files.txt"
+          done
+          tar -xJf "$ARCHIVE" -C "$RUNNER_TEMP/openxechain"
+          PREFIX="$RUNNER_TEMP/openxechain/xenon"
+          test -x "$PREFIX/bin/clang"
+          test -x "$PREFIX/bin/lld-link"
+          test -x "$PREFIX/bin/synthxex"
+          echo "TOOLCHAIN_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+
+      - name: Test fixed 30 Hz simulation clock on host
+        run: |
+          set -euo pipefail
+          cc -std=c99 -Wall -Wextra -Werror -I gtasa360/src \
+            gtasa360/src/frame_clock.c gtasa360/tests/frame_clock_test.c \
+            -o "$RUNNER_TEMP/gtasa_frame_clock_test"
+          "$RUNNER_TEMP/gtasa_frame_clock_test"
+
+      - name: Compile Xbox 360 PowerPC executable
+        run: |
+          set -euo pipefail
+          "$TOOLCHAIN_PREFIX/bin/clang" --target=ppc32-xbox360 -c gtasa360/src/frame_clock.c -o gtasa360/build/frame_clock.o -O2 -ffreestanding -fno-builtin
+          "$TOOLCHAIN_PREFIX/bin/clang" --target=ppc32-xbox360 -c gtasa360/src/platform_probe.c -o gtasa360/build/platform_probe.o -O2 -ffreestanding -fno-builtin
+          file gtasa360/build/frame_clock.o gtasa360/build/platform_probe.o
+          "$TOOLCHAIN_PREFIX/bin/lld-link" /SUBSYSTEM:xbox360 /FIXED /BASE:0x82000000 /ALIGN:0x10000 /ENTRY:_start /OUT:gtasa360/build/GTASA360-30FPS-Foundation.exe gtasa360/build/platform_probe.o gtasa360/build/frame_clock.o
+          file gtasa360/build/GTASA360-30FPS-Foundation.exe
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('gtasa360/build/GTASA360-30FPS-Foundation.exe')
+          data = p.read_bytes()
+          assert data[:2] == b'MZ', 'missing DOS signature'
+          pe = int.from_bytes(data[0x3c:0x40], 'little')
+          assert data[pe:pe+4] == b'PE\0\0', 'missing PE signature'
+          machine = int.from_bytes(data[pe+4:pe+6], 'little')
+          magic = int.from_bytes(data[pe+24:pe+26], 'little')
+          subsystem = int.from_bytes(data[pe+24+68:pe+24+70], 'little')
+          print(f'PE machine=0x{machine:04X}, magic=0x{magic:04X}, subsystem=0x{subsystem:04X}')
+          assert (machine, magic, subsystem) == (0x01F2, 0x010B, 0x000E), 'unexpected Xbox 360 PE headers'
+          PY
+
+      - name: Package and verify XEX2
+        run: |
+          set -euo pipefail
+          "$TOOLCHAIN_PREFIX/bin/synthxex" -i gtasa360/build/GTASA360-30FPS-Foundation.exe -o gtasa360/build/GTASA360-30FPS-Foundation.xex
+          test -s gtasa360/build/GTASA360-30FPS-Foundation.xex
+          MAGIC="$(dd if=gtasa360/build/GTASA360-30FPS-Foundation.xex bs=1 count=4 status=none)"
+          test "$MAGIC" = XEX2
+          {
+            echo "XEX magic: $MAGIC"
+            echo "This is a 30 Hz scheduler probe, not a playable game."
+            sha256sum gtasa360/build/GTASA360-30FPS-Foundation.exe gtasa360/build/GTASA360-30FPS-Foundation.xex
+          } | tee gtasa360/build/VERIFICATION.txt
+
+      - name: Upload probe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GTASA360-30FPS-Foundation
+          path: |
+            gtasa360/build/GTASA360-30FPS-Foundation.xex
+            gtasa360/build/GTASA360-30FPS-Foundation.exe
+            gtasa360/build/VERIFICATION.txt
+          if-no-files-found: error
+          retention-days: 14
