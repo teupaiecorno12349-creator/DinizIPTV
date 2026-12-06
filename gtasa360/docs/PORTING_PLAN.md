@@ -33,7 +33,7 @@ Initial goal: a native title on Xbox 360 that can eventually load and run author
 ## 30 Hz timing policy
 
 - Use a monotonic hardware clock, not the number of render-loop iterations.
-- Simulation update interval is exactly 1/30 second, represented in nanosecond-rate units to avoid a truncated 33,333 µs step.
+- Simulation update interval is exactly 1/30 second, represented in microsecond-rate units to avoid a truncated 33,333 µs step.
 - Input is sampled at a defined point before each simulation update.
 - Rendering is decoupled from simulation. The first gameplay milestone may render once per simulation tick; later, a 60 Hz vblank can present the latest completed 30 Hz state twice.
 - Clamp excessive wall-clock deltas and cap catch-up updates to avoid a spiral of death. Record dropped simulation ticks in diagnostics; do not silently hide them.
