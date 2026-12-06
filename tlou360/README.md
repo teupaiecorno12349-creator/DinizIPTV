@@ -24,9 +24,11 @@ A PS3 disc image or extracted asset folder alone is not sufficient to create a n
 
 ## Current status
 
+The platform probe compiled as PowerPC/Xbox 360 PE and was packaged by SynthXEX as XEX2. This verifies only the toolchain and container format; it has not been tested on a physical Xbox 360 and contains no graphics, sound, game code, or game assets.
+
 - [x] Separate tlou360-native-port-research branch created.
 - [x] Technical feasibility and architecture notes added.
-- [ ] New branch XEX build verified in CI.
+- [x] New branch XEX build verified in CI (run 47694357021; artifact TLOU360-Platform-Probe).
 - [ ] Native graphics/input/audio runtime.
 - [ ] Any game-specific code or content (not present).
 
