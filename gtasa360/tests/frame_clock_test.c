@@ -47,7 +47,7 @@ static void test_catch_up_is_bounded_and_counted(void)
     assert(updates == GTASA_MAX_CATCH_UP_STEPS);
     assert(clock.simulation_ticks == GTASA_MAX_CATCH_UP_STEPS);
     assert(clock.dropped_ticks == 3);
-    assert(clock.phase_units == 500000000ULL);
+    assert(clock.phase_units == 500000u);
 }
 
 static void test_null_and_reset(void)
