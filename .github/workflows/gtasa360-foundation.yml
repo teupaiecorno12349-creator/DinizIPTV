@@ -82,6 +82,33 @@ jobs:
           assert (machine, magic, subsystem) == (0x01F2, 0x010B, 0x000E), 'unexpected Xbox 360 PE headers'
           PY
 
+      - name: Inspect PE image size and sections
+        run: |
+          set -euo pipefail
+          stat -c 'PE file size: %s bytes' gtasa360/build/GTASA360-30FPS-Foundation.exe
+          python3 - <<'PY'
+          from pathlib import Path
+          data = Path('gtasa360/build/GTASA360-30FPS-Foundation.exe').read_bytes()
+          pe = int.from_bytes(data[0x3c:0x40], 'little')
+          sections = int.from_bytes(data[pe+6:pe+8], 'little')
+          optional_size = int.from_bytes(data[pe+20:pe+22], 'little')
+          opt = pe + 24
+          print('ImageBase:', hex(int.from_bytes(data[opt+28:opt+32], 'little')))
+          print('SectionAlignment:', hex(int.from_bytes(data[opt+32:opt+36], 'little')))
+          print('FileAlignment:', hex(int.from_bytes(data[opt+36:opt+40], 'little')))
+          print('SizeOfImage:', int.from_bytes(data[opt+56:opt+60], 'little'))
+          print('SizeOfHeaders:', int.from_bytes(data[opt+60:opt+64], 'little'))
+          table = opt + optional_size
+          for i in range(sections):
+              s = table + i * 40
+              name = data[s:s+8].split(b'\\0', 1)[0].decode('ascii', 'replace')
+              virtual_size = int.from_bytes(data[s+8:s+12], 'little')
+              virtual_address = int.from_bytes(data[s+12:s+16], 'little')
+              raw_size = int.from_bytes(data[s+16:s+20], 'little')
+              raw_offset = int.from_bytes(data[s+20:s+24], 'little')
+              print(f'{name}: VA=0x{virtual_address:X} VS={virtual_size} RAW={raw_size} RAW_OFF=0x{raw_offset:X}')
+          PY
+
       - name: Package and verify XEX2
         run: |
           set -euo pipefail
