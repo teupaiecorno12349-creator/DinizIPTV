@@ -107,6 +107,8 @@ jobs:
               raw_size = int.from_bytes(data[s+16:s+20], 'little')
               raw_offset = int.from_bytes(data[s+20:s+24], 'little')
               print(f'{name}: VA=0x{virtual_address:X} VS={virtual_size} RAW={raw_size} RAW_OFF=0x{raw_offset:X}')
+              if name == '.data' and virtual_size:
+                  assert raw_size > 0, 'SynthXEX requires initialized raw bytes in non-empty .data (BSS-only .data is unsafe)'
           PY
 
       - name: Package and verify XEX2
