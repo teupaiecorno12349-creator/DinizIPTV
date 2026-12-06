@@ -11,7 +11,7 @@ static void test_sixty_hz_input_produces_thirty_hz_updates(void)
 
     gtasa_frame_clock_reset(&clock);
     for (i = 0; i < 60; ++i) {
-        updates += gtasa_frame_clock_advance(&clock, 16666667ULL);
+        updates += gtasa_frame_clock_advance(&clock, 16667u);
     }
 
     assert(updates == 30);
@@ -26,10 +26,10 @@ static void test_jitter_still_produces_one_update(void)
     uint32_t updates;
 
     gtasa_frame_clock_reset(&clock);
-    updates = gtasa_frame_clock_advance(&clock, 10000000ULL);
+    updates = gtasa_frame_clock_advance(&clock, 10000u);
     assert(updates == 0);
 
-    updates = gtasa_frame_clock_advance(&clock, 23333334ULL);
+    updates = gtasa_frame_clock_advance(&clock, 23334u);
     assert(updates == 1);
     assert(clock.simulation_ticks == 1);
     assert(clock.dropped_ticks == 0);
@@ -42,7 +42,7 @@ static void test_catch_up_is_bounded_and_counted(void)
     uint32_t updates;
 
     gtasa_frame_clock_reset(&clock);
-    updates = gtasa_frame_clock_advance(&clock, 1000000000ULL);
+    updates = gtasa_frame_clock_advance(&clock, 1000000u);
 
     assert(updates == GTASA_MAX_CATCH_UP_STEPS);
     assert(clock.simulation_ticks == GTASA_MAX_CATCH_UP_STEPS);
@@ -54,9 +54,9 @@ static void test_null_and_reset(void)
 {
     GtasaFrameClock clock;
 
-    assert(gtasa_frame_clock_advance(0, 16666667ULL) == 0);
+    assert(gtasa_frame_clock_advance(0, 16667u) == 0);
     gtasa_frame_clock_reset(&clock);
-    (void)gtasa_frame_clock_advance(&clock, 33333334ULL);
+    (void)gtasa_frame_clock_advance(&clock, 33334u);
     assert(clock.simulation_ticks == 1);
 
     gtasa_frame_clock_reset(&clock);
