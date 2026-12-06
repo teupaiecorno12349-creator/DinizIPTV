@@ -8,6 +8,7 @@
 
 #include "frame_clock.h"
 
+volatile uint32_t gtasa360_initialized_marker = 0x47544153u;
 volatile uint32_t gtasa360_probe_simulation_ticks = 0;
 volatile uint32_t gtasa360_probe_dropped_ticks = 0;
 volatile uint32_t gtasa360_probe_phase_units = 0;
@@ -22,6 +23,7 @@ __attribute__((noreturn)) void _start(void)
         const uint32_t steps =
             gtasa_frame_clock_advance(&clock, 16667u);
 
+        gtasa360_initialized_marker ^= (steps + 1u);
         gtasa360_probe_simulation_ticks += steps;
         gtasa360_probe_dropped_ticks = (uint32_t)clock.dropped_ticks;
         gtasa360_probe_phase_units = clock.phase_units;
