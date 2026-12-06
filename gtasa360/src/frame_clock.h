@@ -23,7 +23,7 @@ void gtasa_frame_clock_reset(GtasaFrameClock *clock);
 /*
  * Accumulate elapsed monotonic microseconds and return the number of fixed
  * 1/30-second simulation updates now due. The phase is measured in
- * microseconds * GTASA_TARGET_FPS, so one complete tick is exactly 1e9 units.
+ * microseconds * GTASA_TARGET_FPS, so one complete tick is exactly 1e6 units.
  *
  * Large elapsed values are clamped and catch-up is capped. Dropped whole
  * updates are counted in clock->dropped_ticks for diagnostics.
