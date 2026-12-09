@@ -118,7 +118,7 @@ def patch_login_layout(decoded: Path) -> None:
         tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def patch_manifest(decoded: Path) -> None:
+def patch_manifest(decoded: Path, application_id: str | None = None) -> None:
     path = decoded / "AndroidManifest.xml"
     tree = ET.parse(path)
     root = tree.getroot()
@@ -200,6 +200,25 @@ def patch_manifest(decoded: Path) -> None:
         if permission not in existing_permissions:
             root.insert(app_index, ET.Element("uses-permission", {attr("name"): permission}))
             app_index += 1
+
+    # Uma segunda instalação precisa de applicationId próprio. Os nomes
+    # das classes Java permanecem os originais para reaproveitar o app inteiro;
+    # apenas a identidade Android e as authorities de providers são alteradas.
+    if application_id:
+        old_application_id = root.attrib.get("package", "")
+        if not old_application_id:
+            raise RuntimeError("Application ID original não encontrado no manifest.")
+        if application_id == old_application_id:
+            raise RuntimeError("O Application ID alternativo deve ser diferente do original.")
+        root.set("package", application_id)
+        for node in root.iter():
+            authorities = node.attrib.get(attr("authorities"))
+            if authorities:
+                node.set(attr("authorities"), authorities.replace(old_application_id, application_id))
+
+        # Mantém o nome LKPlay no pacote secundário, mas diferencia o ícone
+        # na gaveta de aplicativos para o usuário reconhecer as duas cópias.
+        application.set(attr("label"), "LKPlay 2")
 
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
@@ -498,13 +517,14 @@ def patch_playlist_navigation(decoded: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--decoded", required=True, type=Path)
+    parser.add_argument("--application-id", default=None, help="Application ID Android alternativo para instalação paralela.")
     args = parser.parse_args()
     decoded = args.decoded.resolve()
     if not (decoded / "AndroidManifest.xml").is_file():
         raise SystemExit("Diretório de APK decodificado inválido.")
 
     patch_login_layout(decoded)
-    patch_manifest(decoded)
+    patch_manifest(decoded, args.application_id)
     patch_home_activity(decoded)
     patch_signature_guard(decoded)
     patch_retrofit_base_url(decoded)
