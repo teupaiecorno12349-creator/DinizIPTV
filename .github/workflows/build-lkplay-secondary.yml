@@ -9,6 +9,7 @@ on:
       - "lkplaypatch/**"
       - "scripts/patch_lkplay.py"
       - ".github/workflows/build-lkplay-xtream.yml"
+      - ".github/workflows/build-lkplay-secondary.yml"
 
 permissions:
   contents: read
@@ -140,6 +141,7 @@ jobs:
         run: |
           set -euxo pipefail
           "$BUILD_TOOLS/apksigner" verify --verbose output/LKPlay-Second-Install.apk
+          "$BUILD_TOOLS/aapt" dump badging output/LKPlay-Second-Install.apk | grep -F "package: name='com.lbpro.stream.lkplay2'"
           sha256sum output/LKPlay-Second-Install.apk | tee output/SHA256.txt
           cp work/decoded/LKPLAY-XTREAM-PATCH.txt output/LKPLAY-SECOND-INSTALL.txt
 
