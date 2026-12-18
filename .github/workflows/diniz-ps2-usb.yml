@@ -1,0 +1,124 @@
+name: Build Diniz PS2 bootable USB image
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - ps2-usb-system
+    paths:
+      - "PS2-USB/**"
+      - ".github/workflows/diniz-ps2-usb.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    name: Customize Batocera 44 for i3-3220 and GTX 550 Ti
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Install image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gzip util-linux parted dosfstools
+          sudo modprobe loop
+
+      - name: Download official Batocera 44 x86_64 image
+        run: |
+          mkdir -p "$RUNNER_TEMP/diniz-ps2"
+          cd "$RUNNER_TEMP/diniz-ps2"
+          curl --fail --location --retry 5 --retry-all-errors \
+            "https://sour-silent-prune.6fcff5d8.katapult.cloud/images/batocera-x86_64-44-20261116.img.gz" \
+            --output batocera-base.img.gz
+          gzip -t batocera-base.img.gz
+          gzip -dc batocera-base.img.gz > batocera-base.img
+          rm batocera-base.img.gz
+          ls -lh batocera-base.img
+          df -h .
+
+      - name: Apply Diniz PS2 boot and first-start settings
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          WORK="$RUNNER_TEMP/diniz-ps2"
+          IMAGE="$WORK/batocera-base.img"
+          MOUNTPOINT="$WORK/boot"
+          mkdir -p "$MOUNTPOINT"
+
+          LOOP="$(sudo losetup --find --show --partscan "$IMAGE")"
+          cleanup() {
+            sudo umount "$MOUNTPOINT" 2>/dev/null || true
+            sudo losetup -d "$LOOP" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          sudo udevadm settle
+          sleep 2
+          echo "Detected image partitions:"
+          lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTLABEL "$LOOP"
+
+          BOOT_PART=""
+          for candidate in $(lsblk -nrpo NAME "$LOOP" | tail -n +2); do
+            FSTYPE="$(lsblk -nrpo FSTYPE "$candidate" | head -n 1)"
+            if [[ "$FSTYPE" == "vfat" || "$FSTYPE" == "fat" ]]; then
+              BOOT_PART="$candidate"
+              break
+            fi
+          done
+
+          if [[ -z "$BOOT_PART" ]]; then
+            echo "::error::Could not find the FAT boot partition in the official Batocera image."
+            exit 1
+          fi
+
+          sudo mount "$BOOT_PART" "$MOUNTPOINT"
+          BOOT_CONF="$MOUNTPOINT/batocera-boot.conf"
+          sudo touch "$BOOT_CONF"
+          sudo sed -i -E '/^[[:space:]]*#?[[:space:]]*nvidia-driver[[:space:]]*=/d' "$BOOT_CONF"
+          printf '\n# Diniz PS2: legacy driver for NVIDIA GeForce GTX 550 Ti (Fermi)\nnvidia-driver=legacy390\n' | sudo tee -a "$BOOT_CONF" >/dev/null
+
+          sudo install -m 0644 PS2-USB/postshare.sh "$MOUNTPOINT/postshare.sh"
+          sudo sync
+
+          echo "Boot configuration applied:"
+          sudo grep -nE 'nvidia-driver|Diniz PS2' "$BOOT_CONF"
+          test -s "$MOUNTPOINT/postshare.sh"
+          echo "First-start script installed."
+
+      - name: Create compressed flashable image
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          gzip -1 -c "$RUNNER_TEMP/diniz-ps2/batocera-base.img" > dist/Diniz-PS2-Batocera44-x86_64.img.gz
+          gzip -t dist/Diniz-PS2-Batocera44-x86_64.img.gz
+          ls -lh dist/Diniz-PS2-Batocera44-x86_64.img.gz
+          sha256sum dist/Diniz-PS2-Batocera44-x86_64.img.gz | tee dist/SHA256SUMS.txt
+
+      - name: Upload bootable image
+        uses: actions/upload-artifact@v4
+        with:
+          name: Diniz-PS2-Boot-USB
+          path: |
+            dist/Diniz-PS2-Batocera44-x86_64.img.gz
+            dist/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish build summary
+        if: always()
+        run: |
+          {
+            echo "## Diniz PS2 — bootável pelo pendrive"
+            echo
+            echo "- Base: Batocera 44 PC x86_64 (imagem normal para PCs antigos)."
+            echo "- GPU: NVIDIA GTX 550 Ti com driver legacy390 selecionado."
+            echo "- PCSX2: OpenGL, resolução nativa 1x e idioma pt_BR configurados no primeiro boot."
+            echo "- BIOS e jogos não são incluídos."
+            echo
+            echo "O artefato fica disponível por 7 dias na seção Artifacts desta execução."
+          } >> "$GITHUB_STEP_SUMMARY"
