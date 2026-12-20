@@ -1,0 +1,44 @@
+name: Package Diniz Retro System setup
+
+on:
+  push:
+    branches: [diniz-retro-system]
+    paths:
+      - "diniz-retro-system/**"
+      - ".github/workflows/package-diniz-retro.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate installer and configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n diniz-retro-system/install.sh
+          test -s diniz-retro-system/retroarch.cfg
+          test -s diniz-retro-system/README.md
+
+      - name: Create setup bundle
+        run: |
+          mkdir -p dist
+          tar -czf dist/Diniz-Retro-System-Setup.tar.gz diniz-retro-system/
+
+      - name: Create checksums
+        run: |
+          cd dist
+          sha256sum Diniz-Retro-System-Setup.tar.gz > SHA256SUMS.txt
+
+      - name: Upload setup bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Diniz-Retro-System-Setup
+          path: dist/*
+          if-no-files-found: error
