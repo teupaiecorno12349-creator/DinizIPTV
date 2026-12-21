@@ -11,7 +11,7 @@ A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e 
 - GPU: Mali-G31 MC1.
 - RAM reportada: 1 GB.
 - Armazenamento interno reportado: 8 GB.
-- O identificador do chip DRAM e o tipo exato de RAM ainda não foram confirmados pelas fotos.
+- O Device Info HW identifica a memória como Hynix H8G4a. Esse ID é associado a um pacote eMCP Hynix com eMMC + LPDDR3, com 1 GiB de RAM; a tela também informa 8 GB de flash.
 - O chip Wi-Fi exato também precisa ser confirmado; `SSV6XXX_SDIO` é o nome do driver reportado, não prova sozinho o modelo do módulo.
 
 ## Descoberta importante: existe suporte comunitário específico para IK316
@@ -52,4 +52,4 @@ O `install.sh` inicial foi escrito para Arch Linux/MiniArch. O caminho de invest
 
 ## Próximo passo técnico
 
-A foto atual mostra o código da PCB, mas não deixa legível o código completo do pacote eMCP/DRAM. O próximo dado útil é uma foto macro, nítida e sem reflexo, dos códigos impressos nos chips grandes da placa (sem remover o dissipador à força). Se isso não identificar a DRAM, será necessário obter o boot0/firmware original ou ler o log UART em RX/TX/GND com adaptador USB-TTL de 3,3 V. Nunca conecte 5 V nesses pads.
+A primeira tela do Device Info HW já identifica Hynix H8G4a e 1 GB RAM; o ID é associado a eMCP Hynix com LPDDR3 e eMMC. Portanto, não precisamos pedir outra foto apenas para descobrir o tipo de DRAM. O que ainda falta é confirmar os timings/treinamento específicos da placa V4.0, usando o firmware/boot0 original ou log UART RX/TX/GND com adaptador USB-TTL de 3,3 V. Nunca conecte 5 V nesses pads.
