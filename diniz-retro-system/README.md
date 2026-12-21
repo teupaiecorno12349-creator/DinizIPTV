@@ -326,3 +326,21 @@ Fonte: https://www.mail-archive.com/u-boot@lists.denx.de/msg475720.html
 - [ ] Confirmar o part number da DRAM e seus timings.
 - [ ] Validar a cadeia de boot SD/U-Boot para a PCB V4.0 sem alterar a eMMC.
 
+
+
+## ADB root confirmado pelo usuário (20/12/2026)
+
+O usuário executou `adb root`, reconectou a TV Box pela rede e confirmou que `adb shell id` exibe:
+`uid=0(root) gid=0(root)`.
+A captura de tela não foi preservada, mas o usuário confirmou diretamente a saída. Tratar como root ADB ativo até nova evidência em contrário.
+
+Próximas verificações devem ser estritamente de leitura:
+```powershell
+.\adb.exe shell id
+.\adb.exe shell ls -l /dev/block/mmcblk0boot0 /dev/block/mmcblk0boot1
+.\adb.exe shell cat /sys/class/block/mmcblk0boot0/size
+.\adb.exe shell cat /sys/class/block/mmcblk0boot1/size
+.\adb.exe shell cat /sys/class/block/mmcblk0boot0/force_ro
+.\adb.exe shell cat /sys/class/block/mmcblk0boot1/force_ro
+```
+Ainda não copiar nem alterar os boot partitions. Depois de validar existência, tamanho e permissões, decidir se a extração binária somente de leitura do boot0 para /sdcard é necessária para analisar a configuração DRAM. Nunca escrever em `mmcblk0boot0`, `mmcblk0boot1`, `bootloader`, `env` ou partições Android.
