@@ -14,6 +14,27 @@ A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e 
 - O Device Info HW identifica Hynix H8G4a e informa 1 GB de RAM e 8 GB de armazenamento flash. A tela não exibe explicitamente o tipo/timings DRAM; não vamos concluir LPDDR3 apenas pelo nome mostrado sem validar o código completo do pacote.
 - O chip Wi-Fi exato também precisa ser confirmado; `SSV6XXX_SDIO` é o nome do driver reportado, não prova sozinho o modelo do módulo.
 
+
+## Android original — dados das telas de Sobre o dispositivo (20/12/2026)
+
+- A interface exibe versão `12.1`, mas o Device Info HW informa `10 (fake 12.1)`.
+- O número de compilação mostrado é `t1tan_p1-userdebug 10 QP1A.191105.004 eng.akrd2.20220813.152424 test-keys`.
+- O AOSP associa `QP1A.191105.004` ao Android 10.0.0_r11; a letra Q corresponde ao Android 10. A data embutida no ID é 2019-11-05, não a data em que o firmware customizado desta box foi compilado.
+- A string incremental `eng.akrd2.20220813.152424` e a linha do kernel indicam uma compilação do fabricante em 13/08/2022.
+- Kernel: `4.9.170`.
+- Patch de segurança exibido pela interface: 05/12/2019.
+- Variante de build: `userdebug`; tags: `test-keys`. Isto sugere uma build de engenharia/teste, mas não prova que `adbd` aceite root.
+- A tela de número de série foi recebida; o identificador foi omitido deste documento por não ser necessário ao trabalho.
+
+Para verificar sem depender apenas das telas, quando ADB estiver disponível, executar leituras somente:
+`adb shell getprop ro.build.version.release`
+`adb shell getprop ro.build.version.sdk`
+`adb shell getprop ro.build.version.incremental`
+`adb shell getprop ro.build.type`
+`adb shell getprop ro.build.tags`
+`adb shell uname -a`
+Não executar `su`, não remount, não escrever em partições e não usar comandos de flash nesta etapa.
+
 ## Descoberta importante: existe suporte comunitário específico para IK316
 
 Foi localizada a branch e a release comunitária [jkandasa/armbian-build — IK316 MXQ 2026-10-10](https://github.com/jkandasa/armbian-build/releases/tag/ik316_mxq_2026-10-10).
