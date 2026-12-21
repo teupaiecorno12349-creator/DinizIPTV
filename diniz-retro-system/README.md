@@ -11,7 +11,7 @@ A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e 
 - GPU: Mali-G31 MC1.
 - RAM reportada: 1 GB.
 - Armazenamento interno reportado: 8 GB.
-- O Device Info HW identifica Hynix H8G4a e informa 1 GB de RAM e 8 GB de armazenamento flash. A tela não exibe explicitamente o tipo/timings DRAM; não vamos concluir LPDDR3 apenas pelo nome mostrado sem validar o código completo do pacote.
+- O Device Info HW identifica Hynix H8G4a; isso corresponde ao modelo da eMMC de 8 GB, não identifica o tipo de DRAM. A capacidade de 7.82 GB decimais (7.28 GiB) confirma essa associação. A RAM disponível é 1 GB, mas seu tipo/timings continuam desconhecidos.
 - O chip Wi-Fi exato também precisa ser confirmado; `SSV6XXX_SDIO` é o nome do driver reportado, não prova sozinho o modelo do módulo.
 
 
@@ -290,4 +290,39 @@ Também pode consultar:
 Os caminhos do Device Tree podem estar bloqueados ou em formato binário/NUL; não tentar contornar permissões. A saída de `compatible` pode aparecer com caracteres estranhos por conter strings terminadas em NUL.
 
 Não ler conteúdo raw das partições, não usar `dd`, nem tocar em bootloader/eMMC com escrita. O bootloader original deve permanecer intacto.
+
+
+
+## ADB: tamanhos de partições e Device Tree (20/12/2026)
+
+O usuário confirmou os tamanhos de `/sys/class/block`:
+- `mmcblk0p3` (boot): 65,536 setores × 512 bytes = 33,554,432 bytes = 32 MiB.
+- `mmcblk0p4` (super): 4,194,304 setores × 512 bytes = 2,147,483,648 bytes = 2 GiB.
+- `mmcblk0p8` (vbmeta): 32,768 setores × 512 bytes = 16,777,216 bytes = 16 MiB.
+
+Device Tree reportado:
+- `/sys/firmware/devicetree/base/model`: `sun50iw9`.
+- `/sys/firmware/devicetree/base/compatible`: strings reportadas como `Allwinner,h616arm` e `sun50iw9p1`.
+
+A combinação `sun50iw9p1` / `allwinner,h616...` não distingue, por si só, H313 de H616: um relato técnico comunitário cita H313, H616 e H618 com identificadores DTB equivalentes. Portanto, manter como evidência conflitante: Device Info HW rotula o aparelho como H313-based; DT vendor usa compatibilidade H616/sun50iw9p1; a placa IK316 pode usar SoC rebatizado IK316-H. Não mudar o SoC confirmado sem identificação física/documental adicional.
+Fonte comunitária: https://4pda.to/forum/index.php?showtopic=995370&st=16540 (mensagens 16558–16559).
+
+### Correção técnica: Hynix H8G4a é o eMMC, não a DRAM
+
+A identificação H8G4a aparece em material de reparo de memória como nome de produto eMMC Hynix. Um registro de programador relaciona H8G4a a uma User Partition de 7,818,182,656 bytes (7.28 GiB), exatamente o tamanho informado nesta unidade: 15,269,888 setores de 512 bytes. Logo, H8G4a identifica o armazenamento eMMC de 8 GB. Isso **não informa** se o 1 GB de RAM é DDR3 ou LPDDR3.
+Fonte de referência técnica/reparo: https://kenotrontv.ru/files/file/8754-kivi-32h600gr-v320bj6-q01-emmc-h8g4a/ (nome eMMC H8G4a e tamanho User Partition).
+
+O bootloader H616 tem opções de suporte para DRAM DDR3, LPDDR3, DDR4 e LPDDR4; selecionar a opção errada causa falha de treinamento. Os valores de timing precisam vir do boot0/firmware original ou de documentação exata da placa, não podem ser inferidos pelo nome H8G4a.
+Fonte: https://www.mail-archive.com/u-boot@lists.denx.de/msg475720.html
+
+### Estado atualizado
+
+- [x] eMMC física identificada como `mmcblk0`, tipo MMC, 15,269,888 setores.
+- [x] Hynix H8G4a associado ao eMMC de 8 GB, não à DRAM.
+- [x] `boot` → `mmcblk0p3` (32 MiB).
+- [x] `super` → `mmcblk0p4` (2 GiB).
+- [x] `vbmeta` → `mmcblk0p8` (16 MiB).
+- [x] DT model/compatible coletados; identificadores não diferenciam conclusivamente H313/H616.
+- [ ] Confirmar o part number da DRAM e seus timings.
+- [ ] Validar a cadeia de boot SD/U-Boot para a PCB V4.0 sem alterar a eMMC.
 
