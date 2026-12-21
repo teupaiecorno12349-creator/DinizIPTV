@@ -126,3 +126,28 @@ A primeira tela do Device Info HW já identifica Hynix H8G4a, 1 GB RAM e 8 GB fl
 ### Próxima ação necessária
 
 Não testar imagens V4.1 ou X96Q aleatórias. Primeiro obter o boot0/firmware original e extrair a configuração DRAM. A leitura de `/dev/mmcblk0boot0` normalmente exige root; se não houver root, investigar pacote oficial de atualização ou log UART sem escrever na eMMC.
+
+
+## ADB: arquitetura e mapa lógico de partições (20/12/2026)
+
+Resultados fornecidos pelo usuário:
+- `uname -m`: `armv8l`.
+- `ro.product.cpu.abi`: `armeabi-v7a`.
+- `ro.product.cpu.abilist`: `armeabi-v7a,armeabi`.
+- `ro.hardware` e `ro.boot.hardware`: `sun50iw9p1`.
+- `ro.product.board`: `exdroid`.
+- `/dev/block/by-name` lista: `Reserved0`, `UDISK`, `boot`, `bootloader`, `cache`, `empty`, `env`, `frp`, `media_data`, `metadata`, `misc`, `mmcblk0`, `mmcblk0boot0`, `mmcblk0boot1`, `mmcblk0rpmb`, `private`, `recovery`, `super`, `vbmeta`, `vbmeta_system`, `vbmeta_vendor`.
+
+Interpretação:
+- `armv8l` indica que o kernel/sistema em execução está no modo ARM de 32 bits, apesar da família Cortex-A53 ser capaz de executar ARMv8-A de 64 bits. O ABI `armeabi-v7a` e a lista sem `arm64-v8a` confirmam que este firmware Android expõe apenas ABI de aplicativos 32-bit.
+- Isso não significa que o SoC físico seja incapaz de 64 bits; apenas que o firmware atual é 32-bit.
+- `exdroid` é um identificador genérico do BSP/board Android e não substitui a identificação física IK316-EMCP V4.0.
+- A presença de `super` e `vbmeta*` sugere particionamento Android moderno com partições dinâmicas e verificação de boot; ainda não foi mapeado o destino de cada link simbólico.
+- A foto mostra os nomes no diretório, mas não os destinos dos symlinks. Não deduzir qual `mmcblk` é a eMMC nem tamanhos de partições só pelo nome.
+
+Próximo comando de consulta:
+` .\adb.exe shell ls -l /dev/block/by-name `
+(remover o espaço inicial antes do ponto ao copiar).
+Também consultar `getprop ro.product.cpu.abilist64` e `getprop ro.zygote` para confirmar se o Android tem suporte a processos 64-bit. Registrar qualquer `Permission denied` sem tentar contornar.
+
+Nunca ler nem gravar os dispositivos `bootloader`, `mmcblk0boot0`, `mmcblk0boot1`, `env`, `vbmeta` ou `super` nesta etapa. Não executar comandos de escrita/flash.
