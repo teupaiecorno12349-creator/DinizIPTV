@@ -230,3 +230,26 @@ Executar exatamente:
 ```
 Se algum caminho não existir, informar o erro completo. Não usar `dd`, `cat` em nós de bloco, root, remount ou gravação. Também confirmar se há algum cartão microSD inserido na TV Box durante os testes, pois ele pode criar um segundo `mmcblkN`.
 
+
+
+## ADB: listagens de /sys/block e /sys/class/block (20/12/2026)
+
+As fotografias mais recentes mostram:
+- `/sys/block`: `dm-0` a `dm-2`, `loop0` a `loop7`, `mmcblk0`, `mmcblk0boot0`, `mmcblk0boot1`, `mmcblk0rpmb`, `ram0` a `ram15`, e `zram0`.
+- `/sys/class/block`: as partições `mmcblk0p1` a `mmcblk0p17), junto dos dispositivos acima.
+- Não aparece `mmcblk1) nessas duas listagens.
+- `ram0)–`ram15) são dispositivos de bloco RAM; `zram0) é bloco comprimido em RAM. Não são cartões/armazenamento flash.
+- `dm-0)–`dm-2) são dispositivos do device-mapper, coerentes com partições dinâmicas Android mapeadas a partir de `super).
+- `loop0)–`loop7) são dispositivos loop, não armazenamento físico.
+
+Isso torna provável que `mmcblk0) seja a eMMC física que contém as partições nomeadas Android, e confirma `mmcblk0p1)–`p17). O valor informado anteriormente para `/sys/block/mmcblk1/size` (15269888) está em conflito com as listagens atuais e precisa ser repetido; pode ter havido troca de comando/nome ao copiar. Não assumir um segundo dispositivo físico sem nova evidência.
+
+Próxima confirmação, somente leitura:
+```powershell
+.\adb.exe shell cat /sys/block/mmcblk0/size
+.\adb.exe shell cat /sys/block/mmcblk0/device/type
+.\adb.exe shell readlink -f /dev/block/by-name/boot
+.\adb.exe shell readlink -f /dev/block/by-name/super
+.\adb.exe shell readlink -f /dev/block/by-name/vbmeta
+```
+Não acessar o conteúdo de partições; não usar `dd`, root, remount ou comandos de gravação.
