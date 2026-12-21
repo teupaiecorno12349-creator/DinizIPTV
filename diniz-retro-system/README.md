@@ -5,7 +5,7 @@ A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e 
 ## Identificação confirmada pelas fotos e pelo Device Info HW
 
 - Serigrafia da PCB: `IK316-EMCP_V4.0`.
-- Data/revisão impressa: `220714` (22/07/2014 no formato da placa).
+- Data/código impresso: `220714` (aparenta indicar 14/07/2022).
 - SoC reportado pelo Android: Allwinner H313, plataforma `sun50iw9p1`.
 - CPU: 4 × Cortex-A53.
 - GPU: Mali-G31 MC1.
