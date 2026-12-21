@@ -1,57 +1,55 @@
-# Diniz Retro System — H313 (primeira etapa)
+# Diniz Retro System — alvo IK316-EMCP V4.0
 
-Este projeto prepara a camada de jogos para um Linux independente, iniciado pelo microSD, com RetroArch em tela cheia. O Android não fica em execução quando a TV Box inicia pelo Linux.
+A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e abrir uma interface de console com RetroArch. O Android deve permanecer na eMMC e continuar disponível quando o cartão for removido.
 
-## Estado real do projeto
+## Identificação confirmada pelas fotos e pelo Device Info HW
 
-- Projeto isolado na branch `diniz-retro-system`; a branch principal do DinizIPTV não foi alterada.
-- Base candidata: MiniArch / Arch Linux ARM AArch64.
-- Instalador inicial do RetroArch e núcleos leves incluído.
-- Ainda falta identificar a placa-mãe, confirmar a memória DDR3/LPDDR3, validar o boot por microSD e testar vídeo/áudio/controle na TV Box real.
+- Serigrafia da PCB: `IK316-EMCP_V4.0`.
+- Data/revisão impressa: `220714` (22/07/2014 no formato da placa).
+- SoC reportado pelo Android: Allwinner H313, plataforma `sun50iw9p1`.
+- CPU: 4 × Cortex-A53.
+- GPU: Mali-G31 MC1.
+- RAM reportada: 1 GB.
+- Armazenamento interno reportado: 8 GB.
+- O identificador do chip DRAM e o tipo exato de RAM ainda não foram confirmados pelas fotos.
+- O chip Wi-Fi exato também precisa ser confirmado; `SSV6XXX_SDIO` é o nome do driver reportado, não prova sozinho o modelo do módulo.
 
-**Este pacote ainda não é uma imagem SD inicializável.** O instalador configura o RetroArch em uma instalação MiniArch que já tenha iniciado corretamente pelo microSD. Não grave uma imagem X96Q na box só porque ela tem H313.
+## Descoberta importante: existe suporte comunitário específico para IK316
 
-## Hardware conhecido
+Foi localizada a branch e a release comunitária [jkandasa/armbian-build — IK316 MXQ 2026-10-10](https://github.com/jkandasa/armbian-build/releases/tag/ik316_mxq_2026-10-10).
 
-O Device Info HW mostra Allwinner H313 / `sun50iw9p1`, Cortex-A53, Mali-G31 MC1, 1 GB de RAM e 8 GB de armazenamento interno. O nome `sun50iw9p1` identifica a família do SoC, não o modelo da placa.
+A documentação desse projeto descreve uma placa de referência IK316 eMCP com 1 GiB LPDDR3, 8 GiB eMMC e Wi-Fi iComm SV6256P. Ela tem configuração própria de U-Boot, treinamento DRAM e árvore de dispositivo; não é simplesmente uma imagem genérica H313/X96Q.
 
-Há imagens MiniArch para H313 X96Q em variantes DDR3 e LPDDR3. Também existe um relato comunitário de uma box com H313, 1 GB, 8 GB e `sun50iw9p1`, cuja placa era IK316Q-EMCP_V4.1 e que iniciou uma imagem específica X96Q. Isso não confirma que esta TV Box tenha a mesma placa.
+**Atenção: ainda não está validado para esta PCB V4.0.** A documentação da branch mostra fotos/identificação de uma revisão V4.1, enquanto esta unidade é V4.0. No fórum Armbian, um usuário de IK316-EMCP V4.0 relatou que imagens genéricas MiniArch/Tanix TX6S não iniciaram. Outro usuário V4.0 que testou os builds IK316 relatou o erro `DRAM: This DRAM setup is currently not supported`. O mantenedor observou que a placa poderia ter uma configuração DRAM diferente.
 
-## O que precisamos identificar antes da imagem
+Portanto:
+- Não gravar uma imagem MiniArch de Tanix TX6S ou X96Q por semelhança de SoC.
+- Não assumir que a imagem IK316 para a revisão V4.1 inicializará a V4.0.
+- Não gravar nada na eMMC.
+- Antes de indicar um arquivo para o cartão, identificar a memória/treinamento DRAM da V4.0 ou obter uma imagem especificamente validada para esta revisão.
 
-1. Código/revisão impresso na placa (por exemplo, `IK316Q-EMCP_V4.1`).
-2. Código do chip de memória e tipo DDR3 ou LPDDR3.
-3. Chip Wi-Fi, para verificar se há driver Linux.
+## Referências técnicas
 
-Uma foto nítida dos dois lados da placa, com a box desligada da tomada, é o melhor caminho.
+- [Armbian: discussão IK316-EMCP V4.0 e V4.1](https://forum.armbian.com/topic/29824-tvbox-m4xq-with-ik316-emcp-10/page/4/)
+- [Armbian: H313 IK316Q-EMCP V4.1 LPDDR3 — relato de boot](https://forum.armbian.com/topic/57353-help-no-boot-on-allwinner-h313-tv-box-board-ik316q-emcp_v41-lpddr3/)
+- [Documentação técnica da branch IK316](https://github.com/jkandasa/armbian-build/tree/ik316/docs/ik316)
+- [Release comunitária IK316](https://github.com/jkandasa/armbian-build/releases/tag/ik316_mxq_2026-10-10)
 
-## Base Linux
+## Estado do projeto Diniz
 
-MiniArch é uma distribuição Arch Linux ARM mínima com imagens SD específicas para placas SBC/TV Box:
-https://github.com/warpme/miniarch
+- [x] Branch isolada `diniz-retro-system` criada no repositório DinizIPTV; a branch principal não foi alterada.
+- [x] Primeira estrutura e workflow de empacotamento do projeto adicionados.
+- [x] GitHub Actions validou a sintaxe inicial do instalador e criou o pacote de fontes.
+- [x] PCB identificada como IK316-EMCP V4.0 pelas fotos.
+- [ ] Confirmar a configuração DRAM específica da V4.0.
+- [ ] Validar inicialização real por microSD sem alterar a eMMC.
+- [ ] Validar HDMI, áudio, Ethernet, Wi-Fi e controle remoto.
+- [ ] Adaptar a camada RetroArch ao Armbian/Debian escolhido e gerar a interface final de console.
 
-A documentação do MiniArch orienta inicializar o keyring, atualizar o sistema, reiniciar, expandir a partição e atualizar os artefatos MiniArch. Faça isso somente depois de validar que a imagem correta iniciou pelo cartão.
+## Aviso sobre os arquivos atuais do projeto
 
-**Não selecione a opção de transferir o sistema para eMMC.** A meta é manter o Android na memória interna e usar o microSD para o Linux. Ao retirar o cartão, o Android original deve continuar disponível, desde que o bootloader permaneça intacto.
+O `install.sh` inicial foi escrito para Arch Linux/MiniArch. O caminho de investigação agora é o Armbian com alvo IK316, baseado em Debian. **Não execute o instalador atual na TV Box**: ele ainda não foi adaptado nem validado para a imagem IK316. O workflow atual apenas verifica e empacota os arquivos; não produz uma imagem de sistema inicializável.
 
-## Configuração do RetroArch
+## Próximo passo técnico
 
-Depois que MiniArch já estiver funcionando pelo microSD:
-
-1. Siga o Quick Start do MiniArch.
-2. Não transfira o sistema para eMMC.
-3. Copie este diretório para a box e execute como root: `bash install.sh`.
-4. Reinicie. O usuário local `diniz` fará login automático no tty1 e abrirá o RetroArch.
-
-O instalador precisa de internet para baixar os pacotes. Não inclui ROMs nem BIOS. Use apenas conteúdo que você tenha direito de usar.
-
-## Perfil inicial de desempenho
-
-A primeira versão prioriza NES, Game Boy / Game Boy Color, Game Boy Advance, Mega Drive e SNES. PS1 será avaliado depois dos testes. Dreamcast, PSP e PS2 não são metas desta primeira versão com 1 GB de RAM.
-
-## Segurança
-
-- O instalador exige Linux AArch64 e Arch Linux.
-- Pede confirmação de que o sistema atual está rodando pelo microSD.
-- Não contém comandos de flash, gravação de bootloader ou cópia para eMMC.
-- O Android da memória interna não é modificado pelo instalador.
+A foto atual mostra o código da PCB, mas não deixa legível o código completo do pacote eMCP/DRAM. O próximo dado útil é uma foto macro, nítida e sem reflexo, dos códigos impressos nos chips grandes da placa (sem remover o dissipador à força). Se isso não identificar a DRAM, será necessário obter o boot0/firmware original ou ler o log UART em RX/TX/GND com adaptador USB-TTL de 3,3 V. Nunca conecte 5 V nesses pads.
