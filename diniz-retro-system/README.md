@@ -11,7 +11,7 @@ A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e 
 - GPU: Mali-G31 MC1.
 - RAM reportada: 1 GB.
 - Armazenamento interno reportado: 8 GB.
-- O Device Info HW identifica a memória como Hynix H8G4a. Esse ID é associado a um pacote eMCP Hynix com eMMC + LPDDR3, com 1 GiB de RAM; a tela também informa 8 GB de flash.
+- O Device Info HW identifica Hynix H8G4a e informa 1 GB de RAM e 8 GB de armazenamento flash. A tela não exibe explicitamente o tipo/timings DRAM; não vamos concluir LPDDR3 apenas pelo nome mostrado sem validar o código completo do pacote.
 - O chip Wi-Fi exato também precisa ser confirmado; `SSV6XXX_SDIO` é o nome do driver reportado, não prova sozinho o modelo do módulo.
 
 ## Descoberta importante: existe suporte comunitário específico para IK316
@@ -52,4 +52,18 @@ O `install.sh` inicial foi escrito para Arch Linux/MiniArch. O caminho de invest
 
 ## Próximo passo técnico
 
-A primeira tela do Device Info HW já identifica Hynix H8G4a e 1 GB RAM; o ID é associado a eMCP Hynix com LPDDR3 e eMMC. Portanto, não precisamos pedir outra foto apenas para descobrir o tipo de DRAM. O que ainda falta é confirmar os timings/treinamento específicos da placa V4.0, usando o firmware/boot0 original ou log UART RX/TX/GND com adaptador USB-TTL de 3,3 V. Nunca conecte 5 V nesses pads.
+A primeira tela do Device Info HW já identifica Hynix H8G4a, 1 GB RAM e 8 GB flash, mas não mostra explicitamente o tipo/timings da DRAM. Há relatos de placas IK316 com LPDDR3, porém isso não prova a configuração desta V4.0. O caminho técnico é extrair o boot0 original da eMMC (normalmente a partição /dev/mmcblk0boot0, com acesso root) e inspecioná-lo com sunxi-fw; alternativa: capturar o log UART em RX/TX/GND com adaptador USB-TTL de 3,3 V. Nunca conecte 5 V nesses pads.
+
+
+## Pesquisa adicional — foco estrito na V4.0
+
+- Um tópico Armbian documenta uma IK316-EMCP V4.0 com 1 GB que não iniciou a imagem MiniArch H616 Tanix TX6S.
+- No mesmo tópico, um build comunitário IK316 de outubro de 2026 foi sugerido; outro usuário V4.0 relatou que o SPL repetia `DRAM: This DRAM setup is currently not supported`. O mantenedor respondeu que a placa poderia ter uma configuração DRAM diferente.
+- Há um relato brasileiro recente identificando uma IK316-EMCP V4.0 (220714) com Wi-Fi SV6256P. Isso é uma pista para identificar o módulo de rede, mas o relato sobre firmware de recuperação não comprova boot Linux pelo microSD.
+- Ferramenta de investigação recomendada: `sunxi-fw`, que consegue identificar e extrair componentes de imagens Allwinner, incluindo boot0. Repositório: https://github.com/apritzel/sunxi-fw
+- Fonte técnica sobre a dificuldade V4.0/DRAM: https://forum.armbian.com/topic/29824-tvbox-m4xq-with-ik316-emcp-10/page/4/
+- Fonte sobre a placa V4.0 e Wi-Fi SV6256P: https://eletronicabr.com/forums/topic/463358-tv-box-mxq-pro-4k-5g-placa-ik316_emcp_v40-220714-wi-fi-sv6256p/
+
+### Próxima ação necessária
+
+Não testar imagens V4.1 ou X96Q aleatórias. Primeiro obter o boot0/firmware original e extrair a configuração DRAM. A leitura de `/dev/mmcblk0boot0` normalmente exige root; se não houver root, investigar pacote oficial de atualização ou log UART sem escrever na eMMC.
