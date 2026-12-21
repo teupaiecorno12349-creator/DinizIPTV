@@ -151,3 +151,33 @@ Próximo comando de consulta:
 Também consultar `getprop ro.product.cpu.abilist64` e `getprop ro.zygote` para confirmar se o Android tem suporte a processos 64-bit. Registrar qualquer `Permission denied` sem tentar contornar.
 
 Nunca ler nem gravar os dispositivos `bootloader`, `mmcblk0boot0`, `mmcblk0boot1`, `env`, `vbmeta` ou `super` nesta etapa. Não executar comandos de escrita/flash.
+
+
+## ADB: Zygote e ABI de 64 bits (20/12/2026)
+
+Resultados adicionais fornecidos:
+- `ro.zygote`: `zygote32`.
+- `ro.product.cpu.abilist64`: vazio.
+- O usuário repetiu que `ls -l /dev/block/by-name` mostrou novamente apenas a lista de nomes, sem destinos visíveis na foto/saída.
+
+Interpretação: o Android usa runtime de processos de 32 bits, coerente com `armeabi-v7a` e `armv8l`. O kernel atualmente em execução também está no modo de 32 bits. Isso caracteriza o firmware instalado; não prova, por si só, que o hardware ARM Cortex-A53 não possa inicializar um Linux de 64 bits.
+
+A última página do tópico Armbian sobre IK316 (consultada em 20/12/2026) contém um relato de 21 de outubro de 2026: um usuário com IK316-EMCP V4.0 tentou dois builds IK316 e encontrou repetidamente `DRAM: This DRAM setup is currently not supported`. Portanto, mesmo o build mais específico disponível não está validado para todas as V4.0. Não recomendar gravação experimental sem log serial e plano de recuperação.
+Fonte: https://forum.armbian.com/topic/29824-tvbox-m4xq-with-ik316-emcp-10/page/4/
+
+Outro tópico comunitário recente identifica uma placa IK316-EMCP V4.0 (22.07.14) com Wi-Fi SV6256P e um SoC comercializado como IK316-H/H313-H616 family. O post relata uma ROM Android de outra revisão; isso **não é evidência de compatibilidade de boot Linux pelo SD**.
+Fonte: https://eletronicabr.com/forums/topic/463358-tv-box-mxq-pro-4k-5g-placa-ik316_emcp_v40-220714-wi-fi-sv6256p/
+
+### Próxima leitura ADB focalizada (somente metadados de symlinks)
+
+Para que a resposta seja curta e mostre os destinos em uma linha por partição, executar:
+```powershell
+.\adb.exe shell ls -l /dev/block/by-name/boot /dev/block/by-name/recovery /dev/block/by-name/super /dev/block/by-name/vbmeta /dev/block/by-name/bootloader
+```
+Se o Android responder apenas com os nomes, testar individualmente:
+```powershell
+.\adb.exe shell readlink /dev/block/by-name/boot
+.\adb.exe shell readlink /dev/block/by-name/super
+.\adb.exe shell readlink /dev/block/by-name/vbmeta
+```
+Não executar leituras brutas dos nós de bloco. Não acessar `mmcblk1boot0`, `mmcblk1boot1`, `bootloader`, `env`, `vbmeta` ou `super` com `dd`, root ou comandos de escrita.
