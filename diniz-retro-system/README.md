@@ -253,3 +253,41 @@ Próxima confirmação, somente leitura:
 .\adb.exe shell readlink -f /dev/block/by-name/vbmeta
 ```
 Não acessar o conteúdo de partições; não usar `dd`, root, remount ou comandos de gravação.
+
+
+## ADB: eMMC e destinos finais confirmados (20/12/2026)
+
+O usuário confirmou:
+- `/sys/block/mmcblk0/device/type` → `MMC`.
+- `/sys/block/mmcblk0/size` → `15269888` setores.
+- `readlink -f /dev/block/by-name/boot` → `/dev/block/mmcblk0p3`.
+- `readlink -f /dev/block/by-name/super` → `/dev/block/mmcblk0p4`.
+- `readlink -f /dev/block/by-name/vbmeta` → `/dev/block/mmcblk0p8`.
+
+O tamanho em sysfs usa setores de 512 bytes: 15,269,888 × 512 = 7,818,182,656 bytes ≈ 7.82 GB decimais / 7.28 GiB. Isso corresponde a armazenamento anunciado como 8 GB. A listagem anterior de `/proc/partitions` mostrava a mesma quantidade em blocos de 1 KiB, porém sob `mmcblk1`; as listagens posteriores de `/sys/block` e `/sys/class/block` exibem apenas `mmcblk0`. A hipótese mais provável é erro de leitura/transcrição do nome anterior, e o alvo físico atual está confirmado como `mmcblk0`.
+
+Não há indicação de um segundo armazenamento físico `mmcblk1` nesta unidade, pelas listagens atuais.
+
+### Próximo mapeamento seguro (somente metadados)
+
+Para identificar a tabela de partições sem ler dados brutos, coletar tamanhos e nomes das partições:
+```powershell
+.\adb.exe shell cat /sys/class/block/mmcblk0p1/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p2/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p3/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p4/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p5/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p6/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p7/size
+.\adb.exe shell cat /sys/class/block/mmcblk0p8/size
+```
+Também pode consultar:
+```powershell
+.\adb.exe shell ls -l /sys/firmware/devicetree/base
+.\adb.exe shell cat /sys/firmware/devicetree/base/model
+.\adb.exe shell cat /sys/firmware/devicetree/base/compatible
+```
+Os caminhos do Device Tree podem estar bloqueados ou em formato binário/NUL; não tentar contornar permissões. A saída de `compatible` pode aparecer com caracteres estranhos por conter strings terminadas em NUL.
+
+Não ler conteúdo raw das partições, não usar `dd`, nem tocar em bootloader/eMMC com escrita. O bootloader original deve permanecer intacto.
+
