@@ -181,3 +181,25 @@ Se o Android responder apenas com os nomes, testar individualmente:
 .\adb.exe shell readlink /dev/block/by-name/vbmeta
 ```
 Não executar leituras brutas dos nós de bloco. Não acessar `mmcblk1boot0`, `mmcblk1boot1`, `bootloader`, `env`, `vbmeta` ou `super` com `dd`, root ou comandos de escrita.
+
+
+## ADB: destinos reportados dos links by-name (20/12/2026)
+
+O usuário executou `readlink` e informou:
+- `/dev/block/by-name/boot` → `mmcblk0p3`
+- `/dev/block/by-name/super` → `mmcblk0p4`
+- `/dev/block/by-name/vbmeta` → `mmcblk0p8`
+
+**Inconsistência pendente:** a fotografia anterior de `/proc/partitions` mostra o disco de 7.6 GB e as partições como `mmcblk1` (`mmcblk1p1`...); os destinos de by-name foram relatados como `mmcblk0pN`. Não assumir que são o mesmo dispositivo sem verificar os nós de dispositivo e sysfs. A lista de /dev/block/by-name também contém os nomes dos nós de boot0/boot1/RPMB, o que é normal para eMMC.
+
+Próxima coleta ADB somente de leitura:
+```powershell
+.\adb.exe shell ls -l /dev/block/mmcblk0 /dev/block/mmcblk0p3 /dev/block/mmcblk0p4 /dev/block/mmcblk0p8
+.\adb.exe shell ls -l /dev/block/mmcblk1 /dev/block/mmcblk1p3 /dev/block/mmcblk1p4 /dev/block/mmcblk1p8
+.\adb.exe shell cat /sys/block/mmcblk0/size
+.\adb.exe shell cat /sys/block/mmcblk1/size
+.\adb.exe shell cat /sys/block/mmcblk0/device/type
+.\adb.exe shell cat /sys/block/mmcblk1/device/type
+```
+Enviar os resultados tal como aparecem. Se algum caminho não existir ou negar acesso, apenas registrar. Não fazer `dd`, não ler conteúdo bruto de partições e não executar comandos de escrita/flash.
+
