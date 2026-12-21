@@ -15,6 +15,44 @@ A meta é iniciar um Linux independente pelo microSD, sem carregar o Android, e 
 - O chip Wi-Fi exato também precisa ser confirmado; `SSV6XXX_SDIO` é o nome do driver reportado, não prova sozinho o modelo do módulo.
 
 
+
+## ADB sem root — resultados da unidade (20/12/2026)
+
+ADB pela rede está conectado e comandos de consulta funcionam, mas `/proc/cmdline` retornou `Permission denied`. Não tentar contornar permissões nem obter root nesta etapa.
+
+Propriedades reportadas pelo usuário:
+- `ro.build.version.release`: `12.1` (valor falsificado pela ROM).
+- `ro.build.version.sdk`: `29`, que corresponde oficialmente ao Android 10.
+- `ro.hardware`: `sun50iw9p1`.
+- `ro.product.board`: `exdroid` (identificador genérico de BSP/board Android; não identifica a PCB com precisão).
+- `ro.boot.hardware`: `sun50iw9p1`.
+- `uname -a`: Linux `localhost`, kernel `4.9.170`, compilado com `SMP PREEMPT` em 13/08/2022; arquitetura aparece na foto como `armv8l`/texto semelhante, confirmar via `uname -m` e `getprop ro.product.cpu.abi*`.
+- Build observado na tela: `t1tan_p1-userdebug 10 QP1A.191105.004 eng.akrd2.20220813.152424 test-keys`.
+
+Interpretação: SDK 29 é API 29 = Android 10. A string release `12.1` não é confiável nessa ROM, pois contradiz o SDK e o Build ID Android 10. `sun50iw9p1` é um identificador de plataforma usado em documentação H616; relatos técnicos também o associam a variantes H313/H616. Portanto ele não basta sozinho para distinguir o chip exato. A tela Device Info HW rotula o hardware como H313-based, mas a identidade SoC precisa de confirmação independente.
+
+### Partições observadas em `/proc/partitions`
+
+- `mmcblk1`: 7,634,944 blocos de 1 KiB (aprox. 7.28 GiB), consistente com eMMC anunciada como 8 GB decimal.
+- Partições `mmcblk1p1` a `mmcblk1p17`.
+- `mmcblk1boot0` e `mmcblk1boot1`: áreas de boot do dispositivo eMMC.
+- `mmcblk1rpmb`: área RPMB da eMMC.
+- `zram0`: bloco comprimido em RAM; não é armazenamento flash.
+
+Essas entradas confirmam a presença de eMMC e de áreas de boot/RPMB. **Não identificam ainda os nomes/propósitos das partições Android** (boot, recovery, vendor, system, userdata etc.).
+
+### Próximos comandos somente de leitura (ADB shell)
+
+Executar e enviar o resultado:
+```powershell
+.\adb.exe shell uname -m
+.\adb.exe shell getprop ro.product.cpu.abi
+.\adb.exe shell getprop ro.product.cpu.abilist
+.\adb.exe shell ls -l /dev/block/by-name
+.\adb.exe shell ls -l /dev/block/platform
+```
+Se `/dev/block/by-name` não existir ou negar acesso, apenas registrar o erro. Não executar `dd`, `su`, `mount`, `chmod`, `remount`, nem comandos de escrita ou flash.
+
 ## Android original — dados das telas de Sobre o dispositivo (20/12/2026)
 
 - A interface exibe versão `12.1`, mas o Device Info HW informa `10 (fake 12.1)`.
