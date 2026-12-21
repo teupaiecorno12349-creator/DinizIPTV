@@ -203,3 +203,30 @@ Próxima coleta ADB somente de leitura:
 ```
 Enviar os resultados tal como aparecem. Se algum caminho não existir ou negar acesso, apenas registrar. Não fazer `dd`, não ler conteúdo bruto de partições e não executar comandos de escrita/flash.
 
+
+
+## ADB: capacidade e tipo MMC (resultado relatado em 20/12/2026)
+
+O usuário informou:
+- `/sys/block/mmcblk1/size` = `15269888`.
+- `/sys/block/mmcblk0/device/type` = `MMC`.
+- As demais consultas que tentou responderam `No such file or directory`.
+
+Linux expõe `/sys/block/<disco>/size` em unidades de setores de 512 bytes. Portanto 15,269,888 setores correspondem a 7,818,182,656 bytes, aproximadamente 7.82 GB decimais / 7.28 GiB. Isso é compatível com uma unidade comercializada como 8 GB. A origem exata ainda não foi confirmada.
+
+`device/type = MMC` indica que o cartão/controlador anunciado pelo sysfs é do tipo MMC (a eMMC interna normalmente se apresenta assim). Em conjunto com os links `/dev/block/by-name/boot -> mmcblk0p3`, `super -> mmcblk0p4` e `vbmeta -> mmcblk0p8`, há uma boa indicação de que as partições Android nomeadas apontam para `mmcblk0`. Porém, o `/proc/partitions` fotografado antes listou `mmcblk1` com 7,634,944 blocos de 1 KiB, exatamente a mesma capacidade de 7,818,182,656 bytes. Essa divergência de numeração precisa ser resolvida; não afirmar ainda que mmcblk1 e mmcblk0 são a mesma unidade ou que o disco de 8 GB está mapeado de forma definitiva.
+
+### Próxima leitura para resolver a numeração (somente metadados)
+
+Executar exatamente:
+```powershell
+.\adb.exe shell ls -l /sys/block
+.\adb.exe shell ls -l /sys/class/block
+.\adb.exe shell readlink -f /dev/block/by-name/boot
+.\adb.exe shell readlink -f /dev/block/by-name/super
+.\adb.exe shell readlink -f /dev/block/by-name/vbmeta
+.\adb.exe shell cat /sys/class/block/mmcblk0/size
+.\adb.exe shell cat /sys/class/block/mmcblk1/size
+```
+Se algum caminho não existir, informar o erro completo. Não usar `dd`, `cat` em nós de bloco, root, remount ou gravação. Também confirmar se há algum cartão microSD inserido na TV Box durante os testes, pois ele pode criar um segundo `mmcblkN`.
+
