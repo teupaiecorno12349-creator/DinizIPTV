@@ -1,7 +1,8 @@
 # GoCine no-ads lab
 
-Área isolada de pesquisa para comparar os APKs GoCine mobile e TV enviados pelo proprietário.
+Área isolada de pesquisa para os APKs GoCine mobile e TV.
 
-O trabalho está nesta branch para não alterar a branch `main` nem os módulos Diniz IPTV. A análise estática inicial está em [analysis-2026-12-29.md](analysis-2026-12-29.md).
+- [Análise estática inicial](analysis-2026-12-29.md)
+- [Patch v2 — sem anúncios, incluindo anúncios recompensados](patch-no-ads-v2.md)
 
-**Status:** diagnóstico iniciado; nenhum APK foi modificado nem compilado. O mobile usa FenixZIN/Dex2cPlus e seu código não está disponível em um DEX convencional. A prioridade é determinar a modificação real antes de aplicar qualquer patch ao GoCine TV.
+**Estado:** patch estático gerado e assinado como build de teste. Ainda falta validação de execução em TV/aparelho.
